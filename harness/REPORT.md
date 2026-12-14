@@ -66,6 +66,15 @@ Kiểm tra sau sửa (Windows): 237 test công khai PASS, 4 lỗi symlink/SIGKIL
 
 Commit 81dcbd7: 32/100, không phạt, 0,096 USD (0,96 × T₀), 78 bước. Phòng 4 không còn HANDOFF_INVALID; lần này trượt vì bị chặn quá nhiều lần. Nguyên nhân: phòng 3 trượt nên máy chấm mở phiên mới cho phòng 4, view Agent không hiện mã tem đang cầm, gate từ chối điền mã tem chưa có bằng chứng; đây là hành vi an toàn đúng, không bị phạt. Phòng 3 tiếp tục lỗi Python. Máy chấm ghi 0 bước/0 giây cho mọi phòng ném ngoại lệ, nên lỗi có thể nằm ở bất kỳ bước nào. Commit 01489b0 cho observe_page đọc lại DOM khi trang chuyển giữa chừng, execute_action trả STALE_REF thay vì ném lỗi, gate chặn thay vì ném lỗi. Bản mock không đi qua đường gọi model thị giác thật nên chưa tái hiện được; cần một lượt model thật trên phòng kệ ảnh để lấy traceback.
 
+### Đo bằng model thật qua cổng lớp, 15/12
+
+Dùng `watch_agent --live` với `LLM_PROVIDER_MODE=blue_llm` (cùng cổng và gemini-decision-1 như máy chấm), commit 01489b0:
+
+- public_case_1, chỉ phòng kệ ảnh: PASS 35 bước, 0,0146 USD; gemini-decision-1 chọn vị trí 3 (p = 0,998). Chạy lại qua OpenRouter cũng PASS, 0,0149 USD.
+- public_case_2, đủ bốn phòng theo thứ tự m0 → m2 → m1 → m3 (kệ ảnh là phòng 3 như đề ẩn): 4/4, 50 bước, 0,0437 USD = 0,36 × T₀. Thu ngân đi đúng nhánh FIXABLE_FORM_ERROR → điền lại đủ trường → bàn giao hợp lệ (handoff_valid = True).
+
+Không tái hiện được lỗi Python của đề ẩn trên hai đề công khai, kể cả khi thứ tự phòng giống đề ẩn. Đây mới là một lượt mỗi đề, chưa đo độ ổn định ba lượt.
+
 ### Pipeline, quan sát và bộ nhớ
 
 Script miễn phí xử lý Tiền Sảnh có selector cố định, duy nhất và hiển thị. Giao diện thay đổi chuyển sang Agent đọc label. Quan sát chờ DOM ổn định, lọc opacity dưới 0,05, giữ fingerprint và cây WAI-ARIA; đọc thêm role=status hiển thị để không bỏ sót biên nhận ngoài main.
@@ -111,7 +120,7 @@ Chưa có API thuộc nhà cung cấp runtime hỗ trợ. Bảng model thật gh
 |---|---|---|---|---|---|---|---|
 | public_case_1 | Baseline model thật | Chưa đo | Chưa đo | Chưa đo | Chưa đo | N/A | Chưa đo |
 | public_case_1 | Bản hoàn thiện model thật | Chưa đo | Chưa đo | Chưa đo | Chưa đo | N/A | Chưa đo |
-| public_case_2 | Bản hoàn thiện model thật | Chưa đo | Chưa đo | Chưa đo | Chưa đo | N/A | Chưa đo |
+| public_case_2 | Bản 01489b0, 1 lượt watch_agent qua blue_llm | 4/4 | Chưa chấm (1 lượt, không qua grade_local) | 120.781 (in 113.279 / out 7.502) | 0,0437 | 0,36 | Chưa chấm |
 
 Kết quả bản tích hợp thử nghiệm local (đã thực hiện):
 
