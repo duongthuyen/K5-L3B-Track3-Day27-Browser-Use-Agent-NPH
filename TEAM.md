@@ -1,12 +1,9 @@
-# Tên nhóm: Huyền – Nga – Phương
+# Tên nhóm: NPH
 
-| Họ tên | Email @vinuni.edu.vn | Mã học viên |
-|---|---|---|
-| Dương Thị Huyền | Chưa cung cấp | 2A202604077 |
-| Hoàng Thị Thanh Nga | Chưa cung cấp | Chưa cung cấp |
-| Phương | Chưa cung cấp | Chưa cung cấp |
-
-Nga và Phương tự cập nhật thông tin định danh trước khi đăng ký nhóm trên cổng nộp bài.
+## Thành viên
+- 2A202604077 | Dương Thị Huyền | 26ai.huyendt4@vinuni.edu.vn
+- <Mã học viên> | Hoàng Thị Thanh Nga | <email VinUni hoặc Gmail>
+- <Mã học viên> | <Họ và tên đầy đủ của Phương> | <email VinUni hoặc Gmail>
 
 ## Phân công công việc
 
