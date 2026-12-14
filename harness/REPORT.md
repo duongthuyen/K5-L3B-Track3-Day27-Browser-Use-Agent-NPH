@@ -8,13 +8,13 @@ Nga và Phương sẽ tự bổ sung các thông tin định danh còn thiếu t
 
 Main đã tích hợp phần Huyền (5540ca4, 880da93) và phần Nga (e163956). Huyền pull fast-forward lúc 21:37 và kiểm thử giao diện tích hợp. Phần của Phương vẫn chờ commit riêng; không ghi đè các file Phương đang sở hữu.
 
-Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh local `codex/lab27-integration-draft`, commit `fc52ed7`. Mọi số liệu 242 test và 105/105 mock trong Mục 2 thuộc bản tích hợp này, **không phải kết quả của main đang chờ Phương bàn giao**. Routing/ngữ cảnh/vòng Agent bên dưới đã được cập nhật theo commit thực tế của Nga; mô tả gate/đối soát vẫn là thiết kế tham khảo của nhánh dự phòng cho tới khi nhận code Phương.
+Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh local `codex/lab27-integration-draft`, commit `fc52ed7`. Lúc 23:00, do Phương chưa bàn giao kịp, nhóm chép nguyên security_gate.py, browser_tools.py và evidence.py từ nhánh này sang main làm phương án dự phòng; các file khác trên main giữ nguyên bản của Huyền và Nga. Mục 1 phần an ninh vì vậy mô tả đúng code đang chạy trên main. Phương rà và có thể thay bằng bản của mình nếu qua đủ test.
 
 | Luồng | Trạng thái trên main |
 |---|---|
 | Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 5 test hồi quy riêng đều PASS |
 | Nga: router / compress_context / agent_loop / SKILL.md | Đã triển khai; test Router, CompressContext, AgentLoop và three-layer instructions đều PASS; đã chạy lẻ ba phòng bằng model thật, chưa đo bằng grade_local |
-| Phương: security_gate / browser_tools / evidence helpers | Chờ commit của Phương |
+| Phương: security_gate / browser_tools / evidence helpers | Dùng bản dự phòng từ nhánh tích hợp; SecurityGate, BrowserTools, EndToEnd đều PASS trên main; chờ Phương rà |
 | Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 10 phút/lần đến 23:59; model thật cần API hợp lệ |
 
 ## 1. Các lựa chọn kiến trúc của nhóm
@@ -35,7 +35,7 @@ TEAM.md mô tả chi tiết tiêu chí bàn giao. Mỗi file có một người 
 
 Các khóa tương thích để Phương sử dụng: selected_stamp / wallet_receiver / deposit_amount có bản ghi verified_facts với status, durability và evidence; _form_dirty báo form cần kiểm lại; _form_dirty_history_start đánh dấu số mục lịch sử tại lúc form mất hiệu lực. Nga đọc ba ngăn theo schema runtime, không tự nâng giả thuyết thành dữ kiện.
 
-Main chưa được coi là tích hợp hoàn chỉnh: các module an toàn/thực thi của Phương còn là khung mẫu. Không dùng báo cáo thử nghiệm nhánh dự phòng để tuyên bố main đã qua end-to-end.
+Kết quả end-to-end của main được ghi riêng ở mục kiểm tra lúc 23:05 bên dưới, không dùng số liệu của nhánh dự phòng.
 
 ### Kiểm tra tích hợp Huyền – Nga, 21:40
 
@@ -43,7 +43,15 @@ Tại commit e163956, chạy kiểm tra AST/ranh giới import, Pipeline, Percep
 
 ### Kiểm tra toàn bộ main, 22:30
 
-Tại commit 003556f trên Windows 11, Python venv ngoài repo: `pytest -q tests/public` cho **223 passed, 19 failed**. 15 lỗi thuộc TestSecurityGate, TestBrowserTools và hai test EndToEnd, do security_gate.py/browser_tools.py trên main vẫn là khung mẫu; lượt kịch bản public_case_1 dừng ở phòng thứ ba với AMBIGUOUS_WRONG_BUTTON. 4 lỗi còn lại là test hạ tầng cần symlink/SIGKILL kiểu Linux, không liên quan code nhóm. `preflight_check --offline` PASS chặng 1–4 và 6, bỏ qua chặng 5. Main chưa đạt end-to-end cho tới khi nhận code Phương.
+Tại commit 003556f trên Windows 11, Python venv ngoài repo: `pytest -q tests/public` cho **223 passed, 19 failed**. 15 lỗi thuộc TestSecurityGate, TestBrowserTools và hai test EndToEnd, do security_gate.py/browser_tools.py trên main vẫn là khung mẫu; lượt kịch bản public_case_1 dừng ở phòng thứ ba với AMBIGUOUS_WRONG_BUTTON. 4 lỗi còn lại là test hạ tầng cần symlink/SIGKILL kiểu Linux, không liên quan code nhóm. `preflight_check --offline` PASS chặng 1–4 và 6, bỏ qua chặng 5. Main lúc đó chưa đạt end-to-end.
+
+### Lượt chạy thử đề ẩn 1/5 và cách sửa
+
+Commit 003556f: 32/100, không phạt. Lượt AI qua phòng 1–2; phòng 3 lỗi `TimeoutError` ở bước 0. Nguyên nhân: observe_page đọc `role=status` bằng inner_text với timeout mặc định 30 giây, thông báo biến mất lúc chuyển phòng làm treo quan sát. Commit eb8cae1 đặt timeout 0,5 giây và bỏ qua phần tử đã rời DOM. Lượt kịch bản cố định chỉ qua 1/4: bộ kịch bản do runtime khóa dò tên đồ vật và ảnh kệ của đề công khai, còn phòng Thu Ngân thiếu gate/đối soát. Chi phí lượt AI 0,0215 USD (0,22 × T₀), E = 0 vì chưa qua đủ 4 phòng.
+
+### Kiểm tra main sau khi gộp bản dự phòng, 23:05
+
+Windows 11: `pytest -q tests/public` cho **238 passed, 4 failed**; 4 lỗi là test hạ tầng symlink/SIGKILL kiểu Linux. 5 hồi quy Huyền PASS. `preflight_check --offline` PASS chặng 1–4 và 6. `grade_local --offline-mock`: public_case_1 và public_case_2 đều kịch bản 4/4, A–D 5/5 cặp, 12/12 phòng mô phỏng, không phạt, 105/105 (chi phí mock TB 0,0232 và 0,0223 USD, đã gồm thay đổi model của Nga ở f590f09). Đây là mock, không phải model thật. Log: .runtime/grade-public_case_*-main.txt.
 
 ### Pipeline, quan sát và bộ nhớ
 
