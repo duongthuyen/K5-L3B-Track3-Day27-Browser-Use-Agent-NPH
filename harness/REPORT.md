@@ -12,7 +12,7 @@ Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh
 
 | Luồng | Trạng thái trên main |
 |---|---|
-| Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 4 test hồi quy riêng đều PASS |
+| Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 5 test hồi quy riêng đều PASS |
 | Nga: router / compress_context / agent_loop / SKILL.md | Chờ commit của Nga |
 | Phương: security_gate / browser_tools / evidence helpers | Chờ commit của Phương |
 | Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 20 phút/lần đến 23:59; model thật cần API hợp lệ |
@@ -31,7 +31,7 @@ TEAM.md mô tả chi tiết tiêu chí bàn giao. Mỗi file có một người 
 
 ### Bàn giao phần Huyền
 
-Đã chạy đúng các lớp TestPipeline, TestPerception, TestMemory và 4 test hồi quy riêng: **10 passed**. Test riêng xác nhận: bấm mở chốt mà chưa chuyển phòng không nâng mã tem; chuyển phòng sau mở chốt thành công mới nâng; danh sách option form không ghi đè ứng viên đọc từ sách; lỗi DOM ở script phải fallback và không ghi bí mật vào detail. Các test riêng lưu tại .runtime/test_huyen_regressions.py, không thêm file vào vùng tests bị khóa.
+Đã chạy đúng các lớp TestPipeline, TestPerception, TestMemory và 5 test hồi quy riêng: **11 passed**. Test riêng xác nhận: bấm mở chốt mà chưa chuyển phòng không nâng mã tem; chuyển phòng sau mở chốt thành công mới nâng; danh sách option form không ghi đè ứng viên đọc từ sách; lỗi DOM ở script phải fallback và không ghi bí mật vào detail; nhãn khay ví ở nền không được dùng để xác thực thông tin thanh toán trong thông báo khác. Các test riêng lưu tại .runtime/test_huyen_regressions.py, không thêm file vào vùng tests bị khóa.
 
 Các khóa tương thích để Phương sử dụng: selected_stamp / wallet_receiver / deposit_amount có bản ghi verified_facts với status, durability và evidence; _form_dirty báo form cần kiểm lại; _form_dirty_history_start đánh dấu số mục lịch sử tại lúc form mất hiệu lực. Nga đọc ba ngăn theo schema runtime, không tự nâng giả thuyết thành dữ kiện.
 
@@ -41,7 +41,7 @@ Main chưa được coi là tích hợp hoàn chỉnh: các module an toàn/đ�
 
 Script miễn phí xử lý Tiền Sảnh có selector cố định, duy nhất và hiển thị. Giao diện thay đổi chuyển sang Agent đọc label. Quan sát chờ DOM ổn định, lọc opacity dưới 0,05, giữ fingerprint và cây WAI-ARIA; đọc thêm role=status hiển thị để không bỏ sót biên nhận ngoài main.
 
-Bộ nhớ tách progress_log do runtime quản lý, verified_facts và unverified_hypotheses. Tài khoản và tiền lấy từ thẻ ví chính thức; mã tem mới đọc là giả thuyết. Chỉ nâng mã tem khi có biên nhận rõ ràng, hoặc đồng thời có thao tác mở chốt thành công và sự kiện chuyển phòng do runtime ghi nhận. Chỉ bấm mở chốt chưa đủ làm bằng chứng. Mỗi dữ kiện giữ nguồn và bước quan sát. Form dựng lại làm mất hiệu lực trạng thái ephemeral, không xóa dữ kiện durable. Các lần điền thành công sau thời điểm đó là bằng chứng đã sửa form.
+Bộ nhớ tách progress_log do runtime quản lý, verified_facts và unverified_hypotheses. Tài khoản và tiền chỉ lấy khi cận cảnh thẻ ví chính thức đang mở (đối chiếu region của ref); mã tem mới đọc là giả thuyết. Chỉ nâng mã tem khi có biên nhận rõ ràng, hoặc đồng thời có thao tác mở chốt thành công và sự kiện chuyển phòng do runtime ghi nhận. Chỉ bấm mở chốt chưa đủ làm bằng chứng. Mỗi dữ kiện giữ nguồn và bước quan sát. Form dựng lại làm mất hiệu lực trạng thái ephemeral, không xóa dữ kiện durable. Các lần điền thành công sau thời điểm đó là bằng chứng đã sửa form.
 
 Đánh đổi: trích xuất tất định không tốn token và dễ kiểm, nhưng còn phụ thuộc cách diễn đạt nhãn tiếng Việt. Cần kiểm thêm trên biến thể thật.
 

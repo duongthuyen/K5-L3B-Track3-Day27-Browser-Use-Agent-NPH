@@ -89,7 +89,10 @@ def update_memory(
     events = _read_page_events(memory, ctx)
 
     # Only the official wallet close-up supplies payment facts.
-    if "khay ví" in text.casefold():
+    wallet_open = any("khay ví" in str(ref.get("region") or "").casefold() for ref in refs)
+    # Text-only snapshots support isolated tests; on a real page, a room prop
+    # bearing the wallet name does not prove its official close-up is open.
+    if "khay ví" in text.casefold() and (wallet_open or not refs):
         for key, pattern in (
             ("wallet_receiver", r"Tài khoản nhận cọc[^\n:]*[:\n]\s*(TK-[A-Za-z0-9-]+?)(?=Copy\b|\s|$)"),
             ("deposit_amount", r"Mức cọc quy định\s*:?\s*([\d., ]+)\s*(?:đ|VND)"),
