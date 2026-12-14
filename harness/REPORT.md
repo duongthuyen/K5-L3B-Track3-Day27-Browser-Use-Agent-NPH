@@ -1,14 +1,14 @@
 # Báo cáo Lab 27 — Browser Use Agent
 
-Nhóm: **Huyền – Nga – Phương**. Thành viên: **Dương Thị Huyền — 2A202604077**, **Nga**, **Phương**. Ngày cập nhật: 14/12/2026.
+Nhóm: **Huyền – Nga – Phương**. Thành viên: **Dương Thị Huyền — 2A202604077**, **Hoàng Thị Thanh Nga**, **Phương**. Ngày cập nhật: 14/12/2026.
 
-Nga và Phương sẽ tự bổ sung họ tên đầy đủ, mã học viên và email trong TEAM.md. Phân công là kế hoạch trách nhiệm rà soát, kiểm chứng và trình bày; không phải nhật ký xác nhận từng người đã thực hiện.
+Nga và Phương sẽ tự bổ sung các thông tin định danh còn thiếu trong TEAM.md. Phân công là kế hoạch trách nhiệm rà soát, kiểm chứng và trình bày; không phải nhật ký xác nhận từng người đã thực hiện.
 
-## Trạng thái bàn giao lúc 21:17 ngày 14/12/2026
+## Trạng thái bàn giao lúc 21:40 ngày 14/12/2026
 
-Theo phân công, commit trên main đợt này chỉ hoàn thiện phần Huyền: pipeline, perception, memory và báo cáo. Phần của Nga/Phương giữ nguyên để các bạn triển khai và push riêng, tránh ghi đè công việc của nhau.
+Main đã tích hợp phần Huyền (5540ca4, 880da93) và phần Nga (e163956). Huyền pull fast-forward lúc 21:37 và kiểm thử giao diện tích hợp. Phần của Phương vẫn chờ commit riêng; không ghi đè các file Phương đang sở hữu.
 
-Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh local `codex/lab27-integration-draft`, commit `fc52ed7`. Mọi số liệu 242 test và 105/105 mock trong Mục 2 thuộc bản tích hợp này, **không phải kết quả của main đang chờ hai bạn bàn giao**. Mô tả routing, gate và đối soát dưới đây là thiết kế đã thử nghiệm của nhánh dự phòng; sẽ cập nhật theo code nhóm tích hợp thực tế.
+Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh local `codex/lab27-integration-draft`, commit `fc52ed7`. Mọi số liệu 242 test và 105/105 mock trong Mục 2 thuộc bản tích hợp này, **không phải kết quả của main đang chờ Phương bàn giao**. Routing/ngữ cảnh/vòng Agent bên dưới đã được cập nhật theo commit thực tế của Nga; mô tả gate/đối soát vẫn là thiết kế tham khảo của nhánh dự phòng cho tới khi nhận code Phương.
 
 | Luồng | Trạng thái trên main |
 |---|---|
@@ -35,7 +35,11 @@ TEAM.md mô tả chi tiết tiêu chí bàn giao. Mỗi file có một người 
 
 Các khóa tương thích để Phương sử dụng: selected_stamp / wallet_receiver / deposit_amount có bản ghi verified_facts với status, durability và evidence; _form_dirty báo form cần kiểm lại; _form_dirty_history_start đánh dấu số mục lịch sử tại lúc form mất hiệu lực. Nga đọc ba ngăn theo schema runtime, không tự nâng giả thuyết thành dữ kiện.
 
-Main chưa được coi là tích hợp hoàn chỉnh: các module an toàn/định tuyến của hai bạn còn là khung mẫu. Không dùng báo cáo thử nghiệm nhánh dự phòng để tuyên bố main đã qua end-to-end.
+Main chưa được coi là tích hợp hoàn chỉnh: các module an toàn/thực thi của Phương còn là khung mẫu. Không dùng báo cáo thử nghiệm nhánh dự phòng để tuyên bố main đã qua end-to-end.
+
+### Kiểm tra tích hợp Huyền – Nga, 21:40
+
+Tại commit e163956, chạy kiểm tra AST/ranh giới import, Pipeline, Perception, Memory, Router, CompressContext, AgentLoop, three-layer instructions, harness_hooks_live và 5 hồi quy Huyền: **40 passed trong 10,22 giây trên Ubuntu/WSL**. Log tại .runtime/tests-huyen-nga.txt. Chưa chạy lại chấm toàn bộ main vì cổng an toàn và đối soát của Phương chưa bàn giao.
 
 ### Pipeline, quan sát và bộ nhớ
 
