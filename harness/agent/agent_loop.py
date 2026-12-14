@@ -21,6 +21,20 @@ def _norm(value: Any) -> str:
     return " ".join(str(value or "").split()).casefold()
 
 
+def _is_wheel(ref: Mapping[str, Any]) -> bool:
+    return ref.get("role") == "button" and _norm(ref.get("name")).startswith("bánh số")
+
+
+def _lock_error(refs: list[Mapping[str, Any]], route: Mapping[str, Any]) -> str:
+    """Chưa thấy kệ ảnh thì chưa thể biết mã tem, nên mọi tổ hợp khóa lúc này đều là đoán."""
+    if not route.get("use_visual_decision"):
+        return ("chưa đủ dữ kiện để mở khóa vì kệ chưa hiện ảnh; hãy cất cận cảnh đang mở, bật đèn, "
+                "tìm đúng ấn bản và đọc mã tem trước")
+    if not any(_is_wheel(r) for r in refs):
+        return "ổ khóa chưa mở ra trên trang; hãy bấm mở hộp khóa trước"
+    return ""
+
+
 def _find_otp_ref(refs: list[Mapping[str, Any]]) -> Mapping[str, Any] | None:
     for r in refs:
         opacity = r.get("opacity")
@@ -67,6 +81,9 @@ def _check_action(
         if len(code) != 3 or not code.isdecimal():
             return None, "set_lock_wheels cần code gồm đúng 3 chữ số"
         action["code"] = code
+        error = _lock_error(refs, route)
+        if error:
+            return None, error
     if kind == "navigate" and not str(action.get("url") or "").strip():
         return None, "navigate thiếu url"
     if kind not in _REF_ACTIONS:
@@ -75,6 +92,12 @@ def _check_action(
     target, error = _match_target(action, refs)
     if target is None:
         return None, error
+    lock_regions = {_norm(r.get("region")) for r in refs if _is_wheel(r)}
+    is_close = _norm(target.get("name")).startswith(("cất lại", "đóng"))
+    if kind == "click_ref" and _norm(target.get("region")) in lock_regions and not is_close:
+        error = _lock_error(refs, route)
+        if error:
+            return None, error
     if kind in ("fill_ref", "select_ref") and not str(action.get("value") or "").strip():
         return None, f"{kind} thiếu value"
     # Lấy danh tính phần tử từ bản chụp, không lấy theo lời model.
@@ -114,6 +137,8 @@ def run_agent_step(
         )
         parsed = resp.get("parsed") if isinstance(resp, Mapping) else None
         action, error = _check_action(parsed, refs, route)
+        if action is not None and action["type"] == "visual_triage_shelf" and '"vision_shelf_result"' in base_text:
+            action, error = None, "đã có vision_shelf_result, hãy bấm nút chọn vật phẩm ở đúng vị trí đó"
         if action is not None:
             return action
         user_text = (

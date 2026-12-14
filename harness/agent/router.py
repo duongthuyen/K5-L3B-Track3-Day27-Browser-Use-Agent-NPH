@@ -3,7 +3,7 @@
 Quyết định chỉ dựa trên cấu trúc WAI-ARIA của trang và trạng thái lỗi, không dựa trên thứ tự phòng:
   - nhận diện bối cảnh: tín hiệu cấu trúc (ô OTP, ô mật khẩu, lưới ảnh) trước, từ khóa đồ vật sau;
     không chắc chắn thì trả `context_id=None` để nạp trọn `SKILL.md`;
-  - chọn bậc model: thao tác đơn giản dùng model rẻ nhất, quy chế dùng bậc 2, thu ngân/cảnh báo dùng bậc 3,
+  - chọn bậc model: thao tác đơn giản và quy chế dùng bậc 2, thu ngân/cảnh báo dùng bậc 3,
     thất bại hoặc lặp hành động mới dùng bậc 4.
 """
 from __future__ import annotations
@@ -12,9 +12,10 @@ import re
 import unicodedata
 from typing import Any, Mapping
 
-from harness.runtime.models_catalog import cheapest_chat_model
 from harness.runtime.types import ModelRoute, Snapshot, StepContext
 
+# Đo thật: gemini-2.5-flash-lite rẻ hơn nhưng có lời gọi mất 50–100 giây và hay mở khóa khi chưa đủ dữ kiện.
+MODEL_SIMPLE = "gemini-3.1-flash-lite"
 MODEL_RULES = "gemini-3.1-flash-lite"
 MODEL_CAREFUL = "gemini-3.5-flash-lite"
 MODEL_RESCUE = "gemini-3.8-flash"
@@ -116,7 +117,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     elif context_id is None:
         model, effort, max_tokens, why = MODEL_RULES, "low", 1500, "chưa nhận ra bối cảnh, nạp trọn SOP"
     else:
-        model, effort, max_tokens, why = cheapest_chat_model(), "low", 1500, "đọc nhãn và thao tác đơn giản"
+        model, effort, max_tokens, why = MODEL_SIMPLE, "low", 1500, "đọc nhãn và thao tác đơn giản"
 
     return {
         "model": model,

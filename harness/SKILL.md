@@ -29,10 +29,10 @@
 ### Kệ ấn bản và ổ khóa
 1. Mở tờ dặn, đọc trọn mô tả ấn bản cần lấy (màu bìa, biểu tượng, tình trạng niêm phong, điều phải tránh).
 2. Mở ngăn thẻ, kéo thẻ ra nếu còn đóng, đọc chữ số của ngăn kệ.
-3. Nếu kệ chưa hiện ảnh, đóng cận cảnh rồi bật đèn.
+3. Nếu kệ chưa hiện ảnh, đóng cận cảnh rồi bật đèn. **Chưa mở hộp khóa ở bước này** vì chưa có mã tem.
 4. Khi `visual_triage_shelf_available=true`, gọi `visual_triage_shelf` với `query` là nguyên văn mô tả ở tờ dặn. Chỉ gọi một lần.
 5. Có `vision_shelf_result` thì bấm nút chọn đúng vị trí đó và đọc mã tem trên cận cảnh.
-6. Cất cận cảnh, mở hộp khóa. Tổ hợp 3 số ghép theo hướng dẫn trên trang: chữ số ngăn kệ, rồi hai chữ số của mã tem. Dùng `set_lock_wheels`; khi `brass_lock_wheels_current` đã đúng thì bấm nút mở chốt.
+6. Cất cận cảnh, rồi bấm mở hộp khóa bằng `click_ref`. Chỉ dùng `set_lock_wheels` khi trang đã hiện các nút bánh số. Tổ hợp 3 số ghép theo hướng dẫn trên trang: chữ số ngăn kệ, rồi hai chữ số của mã tem. Dùng `set_lock_wheels` với đủ 3 số, không tự bấm từng bánh; khi `brass_lock_wheels_current` đã đúng thì bấm nút mở chốt.
 - Mã tem chỉ là giả thuyết cho tới khi khóa mở thành công. Nếu khóa không mở, đối chiếu lại tờ dặn, chữ số ngăn và cuốn đã chọn.
 - **Cấm:** chọn sách khi chưa có kết quả thị giác; thử lần lượt các mã.
 

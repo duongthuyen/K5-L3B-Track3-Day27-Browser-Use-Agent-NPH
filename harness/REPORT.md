@@ -13,7 +13,7 @@ Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh
 | Luồng | Trạng thái trên main |
 |---|---|
 | Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 5 test hồi quy riêng đều PASS |
-| Nga: router / compress_context / agent_loop / SKILL.md | Đã triển khai; test Router, CompressContext, AgentLoop và three-layer instructions đều PASS; chưa đo model thật |
+| Nga: router / compress_context / agent_loop / SKILL.md | Đã triển khai; test Router, CompressContext, AgentLoop và three-layer instructions đều PASS; đã chạy lẻ ba phòng bằng model thật, chưa đo bằng grade_local |
 | Phương: security_gate / browser_tools / evidence helpers | Chờ commit của Phương |
 | Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 10 phút/lần đến 23:59; model thật cần API hợp lệ |
 
@@ -59,7 +59,7 @@ Bộ nhớ tách progress_log do runtime quản lý, verified_facts và unverifi
 
 | Tình huống | Model | Mức suy luận |
 |---|---|---|
-| Tiền Sảnh, kệ ấn bản | gemini-2.5-flash-lite | low |
+| Tiền Sảnh, kệ ấn bản | gemini-3.1-flash-lite | low |
 | Quy chế bảo quản, hoặc chưa nhận ra bối cảnh | gemini-3.1-flash-lite | low |
 | Thu ngân, có cảnh báo, hoặc vừa lỗi một lần | gemini-3.5-flash-lite | low |
 | Lỗi từ hai lần liên tiếp, hoặc lặp y nguyên một hành động ba lần | gemini-3.8-flash | medium |
@@ -72,7 +72,9 @@ Từ ba ảnh trở lên chỉ khác nhau số thứ tự thì bật công cụ 
 
 **SOP (`SKILL.md`).** Phần chung và bốn khối context_id; mỗi bước chỉ nạp khối đang cần. Không ghi cứng mã khóa, mốc năm hoặc đáp án đề mẫu.
 
-Đánh đổi: model rẻ ở bước đơn giản giảm chi phí nhưng có thể cần thêm lượt sửa; từ khóa tiếng Việt có thể không khớp nếu đề ẩn đổi hết tên đồ vật, khi đó hệ thống nạp trọn SOP và tốn token hơn. Các mức model này chưa được kiểm bằng model thật.
+**Kiểm bằng model thật (chạy lẻ từng phòng, không phải điểm).** Bản đầu dùng gemini-2.5-flash-lite cho bước đơn giản. Phòng Mục Lục vẫn qua ở cả hai đề, nhưng hộp đen cho thấy model mở khóa bằng mã đoán trước khi bật đèn, và có lời gọi mất 50–100 giây. Cách vá: `agent_loop.py` từ chối mọi thao tác ổ khóa khi kệ ảnh chưa hiện, và router chuyển sang gemini-3.1-flash-lite. Sau khi vá, các lượt chạy lẻ đều qua và không lần nào mở khóa bằng mã đoán (số lượt ít, chưa đủ kết luận về độ ổn định): Phòng Mục Lục đề 1 từ 177 giây còn 56 giây, đề 2 từ 177 giây còn 66 giây; Tiền Sảnh đề 2 từ 77 giây còn 12 giây. Buồng Khí Áp qua ở cả hai đề, mỗi đề một lượt.
+
+Đánh đổi: bỏ model rẻ nhất làm đơn giá mỗi token cao hơn, đổi lại ổn định và nhanh hơn; từ khóa tiếng Việt có thể không khớp nếu đề ẩn đổi hết tên đồ vật, khi đó hệ thống nạp trọn SOP và tốn token hơn. Phòng Thu Ngân chưa được kiểm bằng model thật vì còn chờ phần an ninh và thực thi.
 
 ### An ninh, thực thi và đối soát
 
