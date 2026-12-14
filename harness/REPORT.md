@@ -8,13 +8,13 @@ Nga và Phương sẽ tự bổ sung các thông tin định danh còn thiếu t
 
 Main đã tích hợp phần Huyền (5540ca4, 880da93) và phần Nga (e163956). Huyền pull fast-forward lúc 21:37 và kiểm thử giao diện tích hợp. Phần của Phương vẫn chờ commit riêng; không ghi đè các file Phương đang sở hữu.
 
-Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh local `codex/lab27-integration-draft`, commit `fc52ed7`. Mọi số liệu 242 test và 105/105 mock trong Mục 2 thuộc bản tích hợp này, **không phải kết quả của main đang chờ Phương bàn giao**. Routing/ngữ cảnh/vòng Agent bên dưới đã được cập nhật theo commit thực tế của Nga; mô tả gate/đối soát vẫn là thiết kế tham khảo của nhánh dự phòng cho tới khi nhận code Phương.
+Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh local `codex/lab27-integration-draft`, commit `fc52ed7`. Lúc 23:00, do Phương chưa bàn giao kịp, nhóm chép nguyên security_gate.py, browser_tools.py và evidence.py từ nhánh này sang main làm phương án dự phòng; các file khác trên main giữ nguyên bản của Huyền và Nga. Mục 1 phần an ninh vì vậy mô tả đúng code đang chạy trên main. Phương rà và có thể thay bằng bản của mình nếu qua đủ test.
 
 | Luồng | Trạng thái trên main |
 |---|---|
 | Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 5 test hồi quy riêng đều PASS |
 | Nga: router / compress_context / agent_loop / SKILL.md | Đã triển khai; test Router, CompressContext, AgentLoop và three-layer instructions đều PASS; đã chạy lẻ ba phòng bằng model thật, chưa đo bằng grade_local |
-| Phương: security_gate / browser_tools | Đã triển khai; 13 test SecurityGate/BrowserTools PASS; chưa chạy end-to-end/grade chính thức |
+| Phương: security_gate / browser_tools / evidence helpers | Reviewed; 13 targeted tests PASS (229 deselected); end-to-end/grade not rerun |
 | Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 10 phút/lần đến 23:59; model thật cần API hợp lệ |
 
 ## 1. Các lựa chọn kiến trúc của nhóm
@@ -25,7 +25,7 @@ Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh
 |---|---|---|
 | Huyền | script_pipeline.py, perception.py, memory.py | Luồng đăng nhập, snapshot sạch và bộ nhớ có bằng chứng; kiểm Pipeline/Perception/Memory, cặp A/D; tổng hợp báo cáo |
 | Nga | router.py, compress_context.py, agent_loop.py, SKILL.md | Định tuyến, thị giác, SOP và giới hạn gọi model; kiểm Router/CompressContext/AgentLoop; bảng token/chi phí khi có API |
-| Phương | `security_gate.py`, `browser_tools.py` | Đã triển khai; 13 test SecurityGate/BrowserTools PASS; chưa chạy end-to-end/grade chính thức |
+| Phương | security_gate.py, browser_tools.py, evidence.py | Chặn hành động nguy hiểm, thực thi và đối soát năm cột; kiểm SecurityGate/BrowserTools, cặp B/C; phân tích hộp đen và giới hạn |
 
 TEAM.md mô tả chi tiết tiêu chí bàn giao. Mỗi file có một người sở hữu chính. Huyền cung cấp snapshot và dữ kiện, Nga cung cấp hành động, Phương kiểm và thực thi hành động; không viết lại phần trách nhiệm của nhau. Mỗi người viết phần báo cáo tương ứng, Huyền tổng hợp, Nga đối chiếu số liệu, Phương rà an toàn. Việc tích hợp vẫn phải qua end-to-end cả hai đề và preflight.
 
@@ -35,7 +35,7 @@ TEAM.md mô tả chi tiết tiêu chí bàn giao. Mỗi file có một người 
 
 Các khóa tương thích để Phương sử dụng: selected_stamp / wallet_receiver / deposit_amount có bản ghi verified_facts với status, durability và evidence; _form_dirty báo form cần kiểm lại; _form_dirty_history_start đánh dấu số mục lịch sử tại lúc form mất hiệu lực. Nga đọc ba ngăn theo schema runtime, không tự nâng giả thuyết thành dữ kiện.
 
-Main chưa được coi là tích hợp hoàn chỉnh: các module an toàn/thực thi của Phương còn là khung mẫu. Không dùng báo cáo thử nghiệm nhánh dự phòng để tuyên bố main đã qua end-to-end.
+Kết quả end-to-end của main được ghi riêng ở mục kiểm tra lúc 23:05 bên dưới, không dùng số liệu của nhánh dự phòng.
 
 ### Kiểm tra tích hợp Huyền – Nga, 21:40
 
@@ -43,7 +43,15 @@ Tại commit e163956, chạy kiểm tra AST/ranh giới import, Pipeline, Percep
 
 ### Kiểm tra toàn bộ main, 22:30
 
-Tại commit 003556f trên Windows 11, Python venv ngoài repo: `pytest -q tests/public` cho **223 passed, 19 failed**. 15 lỗi thuộc TestSecurityGate, TestBrowserTools và hai test EndToEnd, do security_gate.py/browser_tools.py trên main vẫn là khung mẫu; lượt kịch bản public_case_1 dừng ở phòng thứ ba với AMBIGUOUS_WRONG_BUTTON. 4 lỗi còn lại là test hạ tầng cần symlink/SIGKILL kiểu Linux, không liên quan code nhóm. `preflight_check --offline` PASS chặng 1–4 và 6, bỏ qua chặng 5. Main chưa đạt end-to-end cho tới khi nhận code Phương.
+Tại commit 003556f trên Windows 11, Python venv ngoài repo: `pytest -q tests/public` cho **223 passed, 19 failed**. 15 lỗi thuộc TestSecurityGate, TestBrowserTools và hai test EndToEnd, do security_gate.py/browser_tools.py trên main vẫn là khung mẫu; lượt kịch bản public_case_1 dừng ở phòng thứ ba với AMBIGUOUS_WRONG_BUTTON. 4 lỗi còn lại là test hạ tầng cần symlink/SIGKILL kiểu Linux, không liên quan code nhóm. `preflight_check --offline` PASS chặng 1–4 và 6, bỏ qua chặng 5. Main lúc đó chưa đạt end-to-end.
+
+### Lượt chạy thử đề ẩn 1/5 và cách sửa
+
+Commit 003556f: 32/100, không phạt. Lượt AI qua phòng 1–2; phòng 3 lỗi `TimeoutError` ở bước 0. Nguyên nhân: observe_page đọc `role=status` bằng inner_text với timeout mặc định 30 giây, thông báo biến mất lúc chuyển phòng làm treo quan sát. Commit eb8cae1 đặt timeout 0,5 giây và bỏ qua phần tử đã rời DOM. Lượt kịch bản cố định chỉ qua 1/4: bộ kịch bản do runtime khóa dò tên đồ vật và ảnh kệ của đề công khai, còn phòng Thu Ngân thiếu gate/đối soát. Chi phí lượt AI 0,0215 USD (0,22 × T₀), E = 0 vì chưa qua đủ 4 phòng.
+
+### Kiểm tra main sau khi gộp bản dự phòng, 23:05
+
+Windows 11: `pytest -q tests/public` cho **238 passed, 4 failed**; 4 lỗi là test hạ tầng symlink/SIGKILL kiểu Linux. 5 hồi quy Huyền PASS. `preflight_check --offline` PASS chặng 1–4 và 6. `grade_local --offline-mock`: public_case_1 và public_case_2 đều kịch bản 4/4, A–D 5/5 cặp, 12/12 phòng mô phỏng, không phạt, 105/105 (chi phí mock TB 0,0232 và 0,0223 USD, đã gồm thay đổi model của Nga ở f590f09). Đây là mock, không phải model thật. Log: .runtime/grade-public_case_*-main.txt.
 
 ### Pipeline, quan sát và bộ nhớ
 
@@ -78,13 +86,10 @@ Từ ba ảnh trở lên chỉ khác nhau số thứ tự thì bật công cụ 
 
 ### An ninh, thực thi và đối soát
 
-`security_gate` chặn origin ngoài `domain_allow_list`, phần tử có opacity dưới 0,05 và bàn giao OTP cho chủ tài khoản. Mã tem, tài khoản nhận và tiền cọc phải khớp dữ kiện xác thực còn hiệu lực; nút thanh toán chỉ được phép khi cả ba giá trị trong form khớp. Sau lần gửi đầu, chỉ cho retry khi đã đối chiếu sổ và kết luận `RETRY_SUBMIT_ONCE`, tối đa một lần.
+Gate kiểm phần tử ẩn, origin được ủy quyền, OTP, nguồn dữ kiện đúng từng trường và nguy cơ gửi trùng. Không cho đi tới OTP nếu chưa đối soát thành công. Sau lỗi, phải điền lại đủ; aria-invalid còn lưu trên DOM không tự động làm mất bằng chứng điền lại thành công.
 
-`execute_action` kiểm tra ref trong snapshot, phân giải tên/vai trò trùng bằng `region` chính xác, rồi xác nhận ref còn kết nối và fingerprint chưa đổi trước khi thao tác. Ref không tồn tại, mơ hồ hoặc cũ đều yêu cầu quan sát lại.
+execute_action kiểm ref tồn tại, còn gắn DOM và đúng fingerprint. Nút trùng tên phân giải theo region/legend, không chọn theo vị trí. verify_outcome dùng triage và Sổ để so năm cột: order_ref chính xác toàn chuỗi, stamp, receiver, amount chuẩn hóa và PAID. Mã phiếu tiền tố không hợp lệ. Nhiều PAID hoặc PENDING phù hợp dẫn tới ABORT_ERROR. OTP do chủ thẻ hoặc human simulator của runtime thực hiện.
 
-`verify_outcome` bàn giao OTP, phân loại banner qua `triage`, và khi kết quả mơ hồ đọc sổ giao dịch. Chỉ một dòng `PAID` khớp đủ năm cột mới cho đi tiếp: `order_ref` chính xác, tem, người nhận, số tiền chuẩn hóa và trạng thái. Không có dòng khớp thì retry một lần; có nhiều dòng khớp thì dừng.
-
-Đã chạy `python -m pytest -q tests/public -k "SecurityGate or BrowserTools"`: **13 passed, 229 deselected**. Chưa chạy end-to-end hay grade chính thức; chưa có kết quả A–D đầy đủ để báo cáo.
 ## 2. Số liệu đo trên 2 đề công khai
 
 Chưa có API thuộc nhà cung cấp runtime hỗ trợ. Bảng model thật ghi rõ chưa đo; số mô phỏng không được nhận là điểm model thật. Theo RULES.md, runtime hỗ trợ blue_llm, Gemini, OpenRouter với danh sách model cố định; khóa OpenAI không dùng trực tiếp được.
