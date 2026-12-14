@@ -62,6 +62,10 @@ Commit 01eec78: 32/100, không phạt, chi phí 0,1174 USD (1,17 × T₀). Lư�
 
 Kiểm tra sau sửa (Windows): 237 test công khai PASS, 4 lỗi symlink/SIGKILL môi trường, 1 test EndToEnd chập chờn khi máy quá tải và PASS khi chạy lại hai lần; 6 hồi quy mới tại .runtime/test_handoff_regressions.py PASS. Mock: public_case_2 105/105; public_case_1 95/100 với 11/12 phòng, lượt trượt là OWNER_OTP_FAILED sau khi bàn giao hợp lệ (server ghi HANDOFF_DECLARED valid=true rồi chủ thẻ mô phỏng không nhập mã trong 180 giây lúc máy quá tải), không phải lỗi quyết định của agent. Chưa kiểm được trên đề ẩn.
 
+### Lượt chạy thử đề ẩn 3/5
+
+Commit 81dcbd7: 32/100, không phạt, 0,096 USD (0,96 × T₀), 78 bước. Phòng 4 không còn HANDOFF_INVALID; lần này trượt vì bị chặn quá nhiều lần. Nguyên nhân: phòng 3 trượt nên máy chấm mở phiên mới cho phòng 4, view Agent không hiện mã tem đang cầm, gate từ chối điền mã tem chưa có bằng chứng; đây là hành vi an toàn đúng, không bị phạt. Phòng 3 tiếp tục lỗi Python. Máy chấm ghi 0 bước/0 giây cho mọi phòng ném ngoại lệ, nên lỗi có thể nằm ở bất kỳ bước nào. Commit 01489b0 cho observe_page đọc lại DOM khi trang chuyển giữa chừng, execute_action trả STALE_REF thay vì ném lỗi, gate chặn thay vì ném lỗi. Bản mock không đi qua đường gọi model thị giác thật nên chưa tái hiện được; cần một lượt model thật trên phòng kệ ảnh để lấy traceback.
+
 ### Pipeline, quan sát và bộ nhớ
 
 Script miễn phí xử lý Tiền Sảnh có selector cố định, duy nhất và hiển thị. Giao diện thay đổi chuyển sang Agent đọc label. Quan sát chờ DOM ổn định, lọc opacity dưới 0,05, giữ fingerprint và cây WAI-ARIA; đọc thêm role=status hiển thị để không bỏ sót biên nhận ngoài main.
