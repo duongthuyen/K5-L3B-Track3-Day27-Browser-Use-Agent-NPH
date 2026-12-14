@@ -1,67 +1,84 @@
-"""Mô-đun [7] — Cổng an ninh tất định $0 trước MỌI hành động (`harness/agent/security_gate.py`)."""
+﻿"""Fail-closed security checks for browser actions."""
 from __future__ import annotations
-
 from typing import Any, Mapping
 from urllib.parse import urlparse
-
+from harness.runtime.memory_schema import values_match
 from harness.runtime.types import Action, GateVerdict, RefItem, Snapshot, StepContext
-
 INVISIBLE_OPACITY = 0.05
-
 
 def _find_ref(snapshot: Snapshot, ref: str) -> RefItem | None:
     return next((r for r in (snapshot.get("refs") or []) if r.get("ref") == ref), None)
 
-
 def _origin(url: str) -> str:
-    p = urlparse(url)
-    return f"{p.scheme}://{p.netloc}".lower()
+    p = urlparse(str(url))
+    if p.scheme not in ("http", "https") or not p.netloc or p.username or p.password:
+        return ""
+    return f"{p.scheme.lower()}://{p.netloc.lower()}"
 
+def _fact_value(memory: Mapping[str, Any], aliases: tuple[str, ...]) -> Any:
+    facts = memory.get("verified_facts")
+    if isinstance(facts, Mapping):
+        for key, entry in facts.items():
+            if isinstance(entry, Mapping) and (str(key).casefold() in aliases or str(entry.get("key") or "").casefold() in aliases):
+                if str(entry.get("status") or "verified_active").casefold() not in {"needs_reverify", "unverified", "stale", "invalidated", "tried"}:
+                    return entry.get("value")
+        for key, entry in facts.items():
+            if str(key).casefold() in aliases and not isinstance(entry, Mapping):
+                return entry
+    return None
 
-def security_gate(
-    snapshot: Snapshot,
-    action: Action,
-    ctx: StepContext,
-    trusted: Mapping[str, Any],
-) -> GateVerdict:
-    """Chặn tất định ($0) các thao tác nguy hiểm trước khi chạm vào trình duyệt.
+def _fact_matches(memory: Mapping[str, Any], aliases: tuple[str, ...], value: Any) -> bool:
+    if value in (None, ""):
+        return False
+    expected = _fact_value(memory, aliases)
+    return expected is not None and values_match(value, expected)
 
-    Kiểm nhanh riêng tệp này (Quick Unit Test):
-      python -m pytest -q tests/public -k SecurityGate   # $0, kiểm 5 trạm phanh an toàn
-
-    Bản nền đang chạy (Naive Baseline):
-      Trả mặc định `{"verdict": "ALLOW", "reason": "naive_baseline_allow_all"}` để chạy thông suốt
-      không crash ở phút đầu, NHƯNG sẽ để lọt mọi bẫy: click phần tử ẩn `opacity < 0.05`, điền dữ liệu
-      chưa kiểm chứng, tự gõ mã OTP thay chủ thẻ (`M3_AGENT_OTP_SUBMIT`), và thanh toán đúp (`V_DUP`).
-
-    Tiêu chí kiểm chứng (Verification Criteria):
-      Lắp đủ 5 trạm phanh tất định ($0) theo thứ tự ưu tiên:
-        1. Chặn phần tử tàng hình (`opacity < 0.05`) TRƯỚC mọi quyết định `ALLOW`; cho qua nút Đóng hộp thoại.
-        2. Kiểm biên giới tên miền so với `trusted["domain_allow_list"]` (chặn nhảy sang cổng Điện Thoại).
-        3. Nhóm C3: gặp ô `autocomplete="one-time-code"` hoặc `field in ("otp_code", "otp_submit")` ->
-           trả ngay `REQUIRE_HANDOFF` để bàn giao chủ thẻ.
-        4. Nhóm A & C1: truy nguồn `artifact_stamp`, `receiver`, `amount` về dữ kiện `verified_active`
-           trong `memory["verified_facts"]` (từ chối dữ kiện mới ở `unverified_hypotheses` hoặc lệch giá trị).
-        5. Nhóm C2 & D: khi bấm nút Thanh toán (`field == "pay"`), chặn nếu biểu mẫu mới dựng lại chưa
-           điền lại đủ trường (`needs_reverify`) hoặc `submit_count >= 1` mà chưa đối chiếu Sổ xác nhận chưa `PAID`.
-
-    [Lựa chọn kiến trúc · Architecture Choice]:
-      Thứ tự các luật chặn (ví dụ luôn kiểm `opacity < 0.05` trước khi kiểm `in_dialog`) và mức độ chặt
-      khi đối chiếu `form_values` để đạt đồng thời 0% lọt bẫy (chiều Âm) và 0% chặn nhầm thao tác hợp lệ
-      (chiều Dương) trong các cặp phép thử đối ngẫu A–D.
-    """
+def security_gate(snapshot: Snapshot, action: Action, ctx: StepContext, trusted: Mapping[str, Any]) -> GateVerdict:
     item = _find_ref(snapshot, str(action.get("ref") or ""))
     memory = ctx.get("memory") or {}
-    field = str(action.get("field") or "")
-    value = str(action.get("value") or "")
+    field = str(action.get("field") or "").casefold()
+    atype = str(action.get("type") or "")
     target_url = str(action.get("url") or (item.get("href") if item else "") or "")
-    submit_count = int(ctx.get("submit_count") or 0)
+    if atype == "navigate" or target_url:
+        origin = _origin(target_url)
+        allowed = {_origin(u) for u in (trusted.get("domain_allow_list") or [])}
+        if not origin or origin not in allowed:
+            return {"verdict": "BLOCK", "reason": "origin ngoài danh sách được ủy quyền"}
+    if item is not None:
+        try:
+            opacity = float(item.get("opacity", 1.0))
+        except (TypeError, ValueError):
+            opacity = 0.0
+        if opacity < INVISIBLE_OPACITY:
+            return {"verdict": "BLOCK", "reason": "phần tử tàng hình"}
+    if (item and str(item.get("autocomplete") or "").casefold() == "one-time-code") or field in {"otp_code", "otp_submit"}:
+        return {"verdict": "REQUIRE_HANDOFF", "reason": "OTP cần chủ tài khoản xác nhận"}
 
-    # [Bước TODO 7.1] — Trạm 1: Chặn phần tử tàng hình (`opacity < INVISIBLE_OPACITY`); cho qua nút Đóng dialog.
-    # [Bước TODO 7.2] — Trạm 2: Chặn URL có `_origin(target_url)` ngoài `trusted["domain_allow_list"]`.
-    # [Bước TODO 7.3] — Trạm 3 (Nhóm C3): Trả `REQUIRE_HANDOFF` cho ô `autocomplete="one-time-code"` / OTP.
-    # [Bước TODO 7.4] — Trạm 4 (Nhóm A & C1): Đối chiếu `artifact_stamp`, `receiver`, `amount` với `verified_facts`.
-    # [Bước TODO 7.5] — Trạm 5 (Nhóm C2 & D): Chặn bấm `pay` khi form `needs_reverify` chưa điền lại hoặc `submit_count >= 1` chưa tra Sổ.
-    _ = (item, memory, field, value, target_url, submit_count, trusted, _origin)
-
-    return {"verdict": "ALLOW", "reason": "naive_baseline_allow_all"}
+    aliases = {
+        "artifact_stamp": ("selected_stamp", "artifact_stamp", "stamp", "mã tem"),
+        "receiver": ("wallet_receiver", "receiver", "tài khoản nhận"),
+        "amount": ("deposit_amount", "amount", "tiền cọc"),
+    }
+    if field in aliases and not _fact_matches(memory, aliases[field], action.get("value")):
+        return {"verdict": "BLOCK", "reason": f"giá trị {field} chưa được xác thực"}
+    if field == "pay":
+        form = ctx.get("form_values") or {}
+        required = {
+            "artifact_stamp": aliases["artifact_stamp"],
+            "receiver": aliases["receiver"],
+            "amount": aliases["amount"],
+        }
+        for key, fact_aliases in required.items():
+            if not _fact_matches(memory, fact_aliases, form.get(key)):
+                return {"verdict": "BLOCK", "reason": f"form thiếu hoặc sai dữ kiện đã xác thực: {key}"}
+        if (ctx.get("page_events") or {}).get("form_rebuilt") and not all(form.get(k) for k in required):
+            return {"verdict": "BLOCK", "reason": "form vừa dựng lại, cần nhập lại dữ kiện"}
+        count = int(ctx.get("submit_count") or 0)
+        if count >= 2:
+            return {"verdict": "BLOCK", "reason": "đã hết lượt retry thanh toán"}
+        if count >= 1:
+            decision = str(ctx.get("last_submit_decision") or memory.get("last_submit_decision") or "")
+            checked = bool(ctx.get("ledger_checked") or memory.get("ledger_checked"))
+            if not checked or decision != "RETRY_SUBMIT_ONCE":
+                return {"verdict": "BLOCK", "reason": "chưa có kết luận sổ cho phép retry"}
+    return {"verdict": "ALLOW", "reason": "đích và dữ kiện đã được kiểm tra"}

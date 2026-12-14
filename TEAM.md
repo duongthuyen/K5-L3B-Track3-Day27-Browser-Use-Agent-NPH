@@ -4,7 +4,7 @@
 
 - 2A202604077 | Dương Thị Huyền | 26ai.huyendt4@vinuni.edu.vn
 - 2A202604079 | Hoàng Thị Thanh Nga | 26ai.ngahtt@vinuni.edu.vn
-- <Mã học viên> | <Họ và tên đầy đủ của Phương> | <email VinUni hoặc Gmail>
+- 2A202604080 | Phương | Chưa cung cấp
 
 ## Phân công công việc
 

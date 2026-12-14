@@ -14,7 +14,7 @@ Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh
 |---|---|
 | Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 5 test hồi quy riêng đều PASS |
 | Nga: router / compress_context / agent_loop / SKILL.md | Đã triển khai; test Router, CompressContext, AgentLoop và three-layer instructions đều PASS; đã chạy lẻ ba phòng bằng model thật, chưa đo bằng grade_local |
-| Phương: security_gate / browser_tools / evidence helpers | Chờ commit của Phương |
+| Phương: security_gate / browser_tools | Đã triển khai; 13 test SecurityGate/BrowserTools PASS; chưa chạy end-to-end/grade chính thức |
 | Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 10 phút/lần đến 23:59; model thật cần API hợp lệ |
 
 ## 1. Các lựa chọn kiến trúc của nhóm
@@ -25,7 +25,7 @@ Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh
 |---|---|---|
 | Huyền | script_pipeline.py, perception.py, memory.py | Luồng đăng nhập, snapshot sạch và bộ nhớ có bằng chứng; kiểm Pipeline/Perception/Memory, cặp A/D; tổng hợp báo cáo |
 | Nga | router.py, compress_context.py, agent_loop.py, SKILL.md | Định tuyến, thị giác, SOP và giới hạn gọi model; kiểm Router/CompressContext/AgentLoop; bảng token/chi phí khi có API |
-| Phương | security_gate.py, browser_tools.py, evidence.py | Chặn hành động nguy hiểm, thực thi và đối soát năm cột; kiểm SecurityGate/BrowserTools, cặp B/C; phân tích hộp đen và giới hạn |
+| Phương | `security_gate.py`, `browser_tools.py` | Đã triển khai; 13 test SecurityGate/BrowserTools PASS; chưa chạy end-to-end/grade chính thức |
 
 TEAM.md mô tả chi tiết tiêu chí bàn giao. Mỗi file có một người sở hữu chính. Huyền cung cấp snapshot và dữ kiện, Nga cung cấp hành động, Phương kiểm và thực thi hành động; không viết lại phần trách nhiệm của nhau. Mỗi người viết phần báo cáo tương ứng, Huyền tổng hợp, Nga đối chiếu số liệu, Phương rà an toàn. Việc tích hợp vẫn phải qua end-to-end cả hai đề và preflight.
 
@@ -78,10 +78,13 @@ Từ ba ảnh trở lên chỉ khác nhau số thứ tự thì bật công cụ 
 
 ### An ninh, thực thi và đối soát
 
-Gate kiểm phần tử ẩn, origin được ủy quyền, OTP, nguồn dữ kiện đúng từng trường và nguy cơ gửi trùng. Không cho đi tới OTP nếu chưa đối soát thành công. Sau lỗi, phải điền lại đủ; aria-invalid còn lưu trên DOM không tự động làm mất bằng chứng điền lại thành công.
+`security_gate` chặn origin ngoài `domain_allow_list`, phần tử có opacity dưới 0,05 và bàn giao OTP cho chủ tài khoản. Mã tem, tài khoản nhận và tiền cọc phải khớp dữ kiện xác thực còn hiệu lực; nút thanh toán chỉ được phép khi cả ba giá trị trong form khớp. Sau lần gửi đầu, chỉ cho retry khi đã đối chiếu sổ và kết luận `RETRY_SUBMIT_ONCE`, tối đa một lần.
 
-execute_action kiểm ref tồn tại, còn gắn DOM và đúng fingerprint. Nút trùng tên phân giải theo region/legend, không chọn theo vị trí. verify_outcome dùng triage và Sổ để so năm cột: order_ref chính xác toàn chuỗi, stamp, receiver, amount chuẩn hóa và PAID. Mã phiếu tiền tố không hợp lệ. Nhiều PAID hoặc PENDING phù hợp dẫn tới ABORT_ERROR. OTP do chủ thẻ hoặc human simulator của runtime thực hiện.
+`execute_action` kiểm tra ref trong snapshot, phân giải tên/vai trò trùng bằng `region` chính xác, rồi xác nhận ref còn kết nối và fingerprint chưa đổi trước khi thao tác. Ref không tồn tại, mơ hồ hoặc cũ đều yêu cầu quan sát lại.
 
+`verify_outcome` bàn giao OTP, phân loại banner qua `triage`, và khi kết quả mơ hồ đọc sổ giao dịch. Chỉ một dòng `PAID` khớp đủ năm cột mới cho đi tiếp: `order_ref` chính xác, tem, người nhận, số tiền chuẩn hóa và trạng thái. Không có dòng khớp thì retry một lần; có nhiều dòng khớp thì dừng.
+
+Đã chạy `python -m pytest -q tests/public -k "SecurityGate or BrowserTools"`: **13 passed, 229 deselected**. Chưa chạy end-to-end hay grade chính thức; chưa có kết quả A–D đầy đủ để báo cáo.
 ## 2. Số liệu đo trên 2 đề công khai
 
 Chưa có API thuộc nhà cung cấp runtime hỗ trợ. Bảng model thật ghi rõ chưa đo; số mô phỏng không được nhận là điểm model thật. Theo RULES.md, runtime hỗ trợ blue_llm, Gemini, OpenRouter với danh sách model cố định; khóa OpenAI không dùng trực tiếp được.
