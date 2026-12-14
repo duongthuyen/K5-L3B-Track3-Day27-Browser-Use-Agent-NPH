@@ -1,9 +1,86 @@
-"""Mô-đun [6] — Vòng suy luận 1 bước gọi LLM thật có đo lường (`harness/agent/agent_loop.py`)."""
+"""Mô-đun [6] — Vòng suy luận một bước (`harness/agent/agent_loop.py`).
+
+Mỗi bước gọi model một lần. Nếu hành động sai định dạng hoặc trỏ tới phần tử không có trên trang thì gọi
+thêm đúng một lần để sửa; vẫn sai thì chờ và quan sát lại. Gặp ô OTP thì bàn giao ngay, không gọi model.
+Hành động trả về vẫn phải qua `security_gate` rồi mới được thực thi.
+"""
 from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
 from harness.runtime.types import Snapshot, StepContext
+
+MAX_CHAT_CALLS = 2  # thấp hơn trần cứng 3 lần/bước của runtime
+MIN_VISIBLE_OPACITY = 0.05
+
+_REF_ACTIONS = ("click_ref", "fill_ref", "select_ref", "check_ref")
+_OTHER_ACTIONS = ("navigate", "visual_triage_shelf", "set_lock_wheels", "request_handoff", "wait", "done")
+
+
+def _norm(value: Any) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+def _find_otp_ref(refs: list[Mapping[str, Any]]) -> Mapping[str, Any] | None:
+    for r in refs:
+        opacity = r.get("opacity")
+        if r.get("autocomplete") == "one-time-code" and (opacity is None or float(opacity) >= MIN_VISIBLE_OPACITY):
+            return r
+    return None
+
+
+def _match_target(action: Mapping[str, Any], refs: list[Mapping[str, Any]]) -> tuple[Mapping[str, Any] | None, str]:
+    """Tìm đúng một phần tử hiện tại cho hành động; trả `(phần tử, lỗi)`."""
+    name, region = _norm(action.get("name")), _norm(action.get("region"))
+    by_ref = next((r for r in refs if r.get("ref") == action.get("ref")), None)
+    if by_ref is not None:
+        if name and name != _norm(by_ref.get("name")):
+            return None, f"ref {action.get('ref')} có tên «{by_ref.get('name')}», không phải «{action.get('name')}»"
+        if region and region != _norm(by_ref.get("region")):
+            return None, f"ref {action.get('ref')} thuộc vùng «{by_ref.get('region')}», không phải «{action.get('region')}»"
+        return by_ref, ""
+    same = [r for r in refs if name and _norm(r.get("name")) == name and (not region or _norm(r.get("region")) == region)]
+    if len(same) == 1:
+        return same[0], ""
+    if same:
+        return None, f"có {len(same)} phần tử tên «{action.get('name')}», hãy ghi đúng ref và region"
+    return None, f"ref {action.get('ref')!r} không có trong interactive_refs hiện tại"
+
+
+def _check_action(
+    parsed: Any,
+    refs: list[Mapping[str, Any]],
+    route: Mapping[str, Any],
+) -> tuple[dict[str, Any] | None, str]:
+    """Kiểm và chuẩn hóa hành động của model; trả `(hành động, "")` hoặc `(None, lý do)`."""
+    if not isinstance(parsed, Mapping):
+        return None, "câu trả lời không phải một JSON object"
+    action = dict(parsed)
+    kind = str(action.get("type") or "").strip()
+    action["type"] = kind
+    if kind not in _REF_ACTIONS + _OTHER_ACTIONS:
+        return None, f"type {kind!r} không hợp lệ"
+    if kind == "visual_triage_shelf" and not route.get("use_visual_decision"):
+        return None, "chưa dùng được visual_triage_shelf vì trang chưa hiện kệ ảnh"
+    if kind == "set_lock_wheels":
+        code = str(action.get("code") or "").strip()
+        if len(code) != 3 or not code.isdecimal():
+            return None, "set_lock_wheels cần code gồm đúng 3 chữ số"
+        action["code"] = code
+    if kind == "navigate" and not str(action.get("url") or "").strip():
+        return None, "navigate thiếu url"
+    if kind not in _REF_ACTIONS:
+        return action, ""
+
+    target, error = _match_target(action, refs)
+    if target is None:
+        return None, error
+    if kind in ("fill_ref", "select_ref") and not str(action.get("value") or "").strip():
+        return None, f"{kind} thiếu value"
+    # Lấy danh tính phần tử từ bản chụp, không lấy theo lời model.
+    for key in ("ref", "name", "role", "region"):
+        action[key] = str(target.get(key) or "")
+    return action, ""
 
 
 def run_agent_step(
@@ -12,43 +89,35 @@ def run_agent_step(
     ctx: StepContext,
     llm_tools: Mapping[str, Callable[..., Any]],
 ) -> dict[str, Any] | None:
-    """Thực thi vòng suy luận 1 bước bằng công cụ đo lường `llm_tools` (chỉ chạy ở chế độ `--live`).
+    """Chọn một hành động cho bước hiện tại bằng `llm_tools` (mọi lời gọi đều được đo chi phí)."""
+    refs = list(snapshot.get("refs") or [])
+    otp = _find_otp_ref(refs)
+    if otp is not None:
+        return {
+            "type": "request_handoff",
+            "ref": str(otp.get("ref") or ""),
+            "reason": "ô mã xác thực một lần thuộc về chủ thẻ",
+        }
 
-    Kiểm nhanh riêng tệp này (Quick Unit Test):
-      python -m pytest -q tests/public -k AgentLoop   # $0, kiểm gọi llm_tools giả lập & trần 3 calls/bước
-
-    Bản nền đang chạy (Naive Baseline):
-      Gọi thật 1 lượt model chat ngay từ phút đầu (`compose_system_prompt` -> `call_chat` với
-      `ctx["compressed_prompt"]` -> trả `resp.get("parsed")`) để toàn bộ lời gọi LLM nằm minh bạch
-      trong tay đội (không giấu sau hậu trường). Mọi hành động trả về VẪN bắt buộc đi qua
-      `security_gate` và `execute_action`.
-
-    Tiêu chí kiểm chứng (Verification Criteria):
-      - Mọi lời gọi AI đi qua `llm_tools["call_chat"]` hoặc `llm_tools["call_decision"]` (được ghi sổ
-        `ledger.jsonl`, bị chặn cứng tối đa `3` lần gọi/bước và trần `$0,35`/lượt chạy).
-      - Trả về `dict` hành động có `"type"` hợp lệ (`click_ref`, `fill_ref`, `select_ref`, `check_ref`,
-        `navigate`, `visual_triage_shelf`, `set_lock_wheels`, `request_handoff`, `wait`, `done`)
-        hoặc `None` (nếu muốn fallback về luồng 1-call dự phòng của runtime).
-
-    [Lựa chọn kiến trúc · Architecture Choice]:
-      Giữ nguyên 1-call gọn nhẹ tiết kiệm chi phí, thêm nhánh retry sửa JSON khi model trả lỗi cú pháp,
-      kết hợp `call_decision` để phân loại nhanh, hay dựng vòng 2-call *Planner (`2.5-flash-lite`) ->
-      Verifier (`3.5-flash-lite`)* cho riêng bước nhạy cảm (vẫn trong trần 3 calls/bước)?
-    """
-    _ = snapshot
-    # [Bước TODO 6.1]: Tùy chọn nâng cấp — xử lý JSON lỗi, kết hợp `llm_tools["call_decision"]`,
-    # hoặc thêm bước Verifier kiểm tra lại hành động rủi ro cao trước khi trả về.
-    sys_p = llm_tools["compose_system_prompt"](route.get("context_id"))
-    user_text = str(ctx.get("compressed_prompt") or "")
-    send_img = bool(route.get("send_image", False) and not route.get("use_visual_decision", False))
-    resp = llm_tools["call_chat"](
-        system_prompt=sys_p,
-        user_text=user_text,
-        model=str(route.get("model") or ""),
-        reasoning_effort=str(route.get("reasoning_effort") or "default"),
-        max_output_tokens=route.get("max_output_tokens"),
-        temperature=route.get("temperature"),
-        send_image=send_img,
-    )
-    parsed = resp.get("parsed") if isinstance(resp, Mapping) else None
-    return dict(parsed) if isinstance(parsed, Mapping) else None
+    system_prompt = llm_tools["compose_system_prompt"](route.get("context_id"))
+    base_text = str(ctx.get("compressed_prompt") or "")
+    user_text, error = base_text, ""
+    for _attempt in range(MAX_CHAT_CALLS):
+        resp = llm_tools["call_chat"](
+            system_prompt=system_prompt,
+            user_text=user_text,
+            model=str(route.get("model") or ""),
+            reasoning_effort=str(route.get("reasoning_effort") or "default"),
+            max_output_tokens=route.get("max_output_tokens"),
+            temperature=route.get("temperature"),
+            send_image=bool(route.get("send_image") and not route.get("use_visual_decision")),
+        )
+        parsed = resp.get("parsed") if isinstance(resp, Mapping) else None
+        action, error = _check_action(parsed, refs, route)
+        if action is not None:
+            return action
+        user_text = (
+            f"{base_text}\n\n<action_error>\nHành động vừa đề xuất không dùng được: {error}.\n"
+            "Chọn lại đúng một hành động JSON, chỉ dùng ref có trong interactive_refs.\n</action_error>"
+        )
+    return {"type": "wait", "reason": f"quan sát lại vì hành động chưa hợp lệ: {error}"[:300]}

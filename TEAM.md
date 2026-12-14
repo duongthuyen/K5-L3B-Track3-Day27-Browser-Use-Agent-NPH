@@ -3,7 +3,7 @@
 | Họ tên | Email @vinuni.edu.vn | Mã học viên |
 |---|---|---|
 | Dương Thị Huyền | Chưa cung cấp | 2A202604077 |
-| Nga | Chưa cung cấp | Chưa cung cấp |
+| Hoàng Thị Thanh Nga | Chưa cung cấp | Chưa cung cấp |
 | Phương | Chưa cung cấp | Chưa cung cấp |
 
 Nga và Phương tự cập nhật thông tin định danh trước khi đăng ký nhóm trên cổng nộp bài.

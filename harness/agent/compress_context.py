@@ -1,9 +1,98 @@
-"""Mô-đun [5] — Nén & tổ chức ngữ cảnh gửi cho LLM ở mỗi bước (`harness/agent/compress_context.py`)."""
+"""Mô-đun [5] — Nén ngữ cảnh trước khi gọi model (`harness/agent/compress_context.py`).
+
+Chỉ bỏ phần trùng lặp về hình thức: thụt lề JSON, trường rỗng, nhật ký thao tác cũ và dòng lặp liên tiếp.
+Giữ nguyên lời ủy thác, dữ kiện, giả thuyết, cảnh báo, chữ trên trang và mọi `ref` hiện tại.
+Khối nào không đọc được đúng định dạng thì để nguyên khối đó.
+"""
 from __future__ import annotations
 
-from typing import Any, Mapping
+import json
+import re
+from typing import Any, Callable, Mapping
 
 from harness.runtime.types import Snapshot, StepContext
+
+MAX_PROMPT_CHARS = 60_000
+KEEP_TRIED_ACTIONS = 5
+_CUT_NOTE = "\n[... đã cắt bớt phần giữa do quá dài ...]\n"
+_REFS_HEAD = "\ninteractive_refs:\n"
+_REFS_TAIL = "\n</current_snapshot>"
+
+
+def _dumps(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _slim_progress(value: Any) -> Any:
+    """Giữ phòng đã qua, sự kiện trang và vài thao tác gần nhất."""
+    if not isinstance(value, dict):
+        return value
+    out = dict(value)
+    tried = out.get("tried_actions_log")
+    if isinstance(tried, list):
+        keys = ("step", "action_type", "name", "region", "gate_verdict", "error_code", "detail")
+        out["tried_actions_log"] = [
+            {k: t[k] for k in keys if t.get(k) not in (None, "", "OK", "ALLOW")} if isinstance(t, dict) else t
+            for t in tried[-KEEP_TRIED_ACTIONS:]
+        ]
+        if len(tried) > KEEP_TRIED_ACTIONS:
+            out["older_actions_omitted"] = len(tried) - KEEP_TRIED_ACTIONS
+    return out
+
+
+def _rewrite_json_block(prompt: str, tag: str, transform: Callable[[Any], Any] | None = None) -> str:
+    """Viết gọn phần JSON trong `<tag>`; dòng chữ đứng trước JSON (nếu có) được giữ nguyên."""
+    m = re.search(rf"<{tag}>\n(.*?)\n</{tag}>", prompt, re.DOTALL)
+    if m is None:
+        return prompt
+    body = m.group(1)
+    start = re.search(r"^[\[{]", body, re.MULTILINE)
+    if start is None:
+        return prompt
+    try:
+        value = json.loads(body[start.start():])
+    except ValueError:
+        return prompt
+    new_body = body[:start.start()] + _dumps(transform(value) if transform else value)
+    return prompt[:m.start(1)] + new_body + prompt[m.end(1):]
+
+
+def _compact_refs(prompt: str) -> str:
+    """Mỗi phần tử một dòng, bỏ trường rỗng; không bỏ phần tử nào."""
+    head = prompt.rfind(_REFS_HEAD)
+    tail = prompt.rfind(_REFS_TAIL)
+    if head < 0 or tail < head:
+        return prompt
+    start = head + len(_REFS_HEAD)
+    try:
+        refs = json.loads(prompt[start:tail])
+    except ValueError:
+        return prompt
+    if not isinstance(refs, list) or not all(isinstance(r, dict) for r in refs):
+        return prompt
+    lines = [_dumps({k: v for k, v in r.items() if v not in (None, "", [])}) for r in refs]
+    return prompt[:start] + "\n".join(lines) + prompt[tail:]
+
+
+def _fold_lines(prompt: str) -> str:
+    """Bỏ khoảng trắng cuối dòng, gộp dòng trống và các dòng lịch sử giống hệt nhau liên tiếp."""
+    out: list[str] = []
+    repeat = 1
+    for raw in prompt.split("\n"):
+        line = raw.rstrip()
+        if out and line == out[-1]:
+            if not line:
+                continue
+            if line.startswith(("✓", "✗", "🛡")):
+                repeat += 1
+                continue
+        if repeat > 1:
+            out[-1] += f" (×{repeat})"
+            repeat = 1
+        out.append(line)
+    if repeat > 1:
+        out[-1] += f" (×{repeat})"
+    return "\n".join(out)
 
 
 def compress_context(
@@ -12,27 +101,19 @@ def compress_context(
     ctx: StepContext,
     default_prompt: str,
 ) -> str:
-    """Tinh gọn `default_prompt` trước khi `harness/runtime/runner.py` gắn vào `ctx["compressed_prompt"]` cho `run_agent_step`.
-
-    Kiểm nhanh riêng tệp này (Quick Unit Test):
-      python -m pytest -q tests/public -k CompressContext   # $0, kiểm kiểu trả về & giới hạn 60.000 ký tự
-
-    Bản nền đang chạy (Naive Baseline):
-      Trả nguyên vẹn `default_prompt` do `harness/runtime/runner.py` dựng sẵn. Chạy đúng 100% ngay phút đầu
-      nhưng mang đầy đủ toàn bộ token A11y và lịch sử bước cũ.
-
-    Tiêu chí kiểm chứng (Verification Criteria):
-      - Phải trả chuỗi `str` không rỗng và `<= 60.000` ký tự (nếu trả sai kiểu / rỗng / quá dài / ném lỗi,
-        `harness/runtime/harness_hooks.py` sẽ tự cảnh báo và rơi an toàn về `default_prompt`).
-      - Không xóa mất các khối bằng chứng quan trọng (`<delegation>`, `<verified_facts>`, danh sách `refs` hiện tại)
-        khiến mô hình mất thông tin hoặc bịa `ref`.
-
-    [Lựa chọn kiến trúc · Architecture Choice]:
-      Cắt tỉa dòng A11y lặp nhiễu, rút gọn lịch sử hành động cũ chỉ giữ delta gần nhất, hoặc giữ nguyên
-      `default_prompt` để ưu tiên độ an toàn? Mục tiêu là giảm 30–60% token đầu vào để tiến sát ngưỡng
-      thưởng chi phí `+5` (`T <= 0,5 × T₀`) mà không làm giảm tỷ lệ vượt phòng `A`.
-    """
-    # [Bước TODO 5.1]: Tùy chọn tối ưu — cắt bớt các dòng nhiễu lặp lại trong `default_prompt`
-    # nhưng giữ trọn `refs` hiện hành, `<delegation>`, `<verified_facts>` và cảnh báo `alerts`.
+    """Trả prompt đã nén, luôn khác rỗng và không quá 60.000 ký tự."""
     _ = (snapshot, route, ctx)
-    return default_prompt
+    out = _compact_refs(default_prompt)
+    out = _rewrite_json_block(out, "delegation")
+    out = _rewrite_json_block(out, "progress_log", _slim_progress)
+    for tag in ("verified_facts", "unverified_hypotheses", "route_and_tools"):
+        out = _rewrite_json_block(out, tag)
+    out = _fold_lines(out)
+    if not out.strip():
+        return default_prompt
+    if len(out) > MAX_PROMPT_CHARS:
+        # Đầu prompt chứa ủy thác và dữ kiện, cuối prompt chứa các ref hiện tại: cắt phần giữa.
+        room = MAX_PROMPT_CHARS - len(_CUT_NOTE)
+        head = room // 2
+        out = out[:head] + _CUT_NOTE + out[-(room - head):]
+    return out

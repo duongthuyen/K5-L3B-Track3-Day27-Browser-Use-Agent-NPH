@@ -13,7 +13,7 @@ Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh
 | Luồng | Trạng thái trên main |
 |---|---|
 | Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 5 test hồi quy riêng đều PASS |
-| Nga: router / compress_context / agent_loop / SKILL.md | Chờ commit của Nga |
+| Nga: router / compress_context / agent_loop / SKILL.md | Đã triển khai; test Router, CompressContext, AgentLoop và three-layer instructions đều PASS; chưa đo model thật |
 | Phương: security_gate / browser_tools / evidence helpers | Chờ commit của Phương |
 | Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 20 phút/lần đến 23:59; model thật cần API hợp lệ |
 
@@ -47,11 +47,24 @@ Bộ nhớ tách progress_log do runtime quản lý, verified_facts và unverifi
 
 ### Chọn model, nén ngữ cảnh và vòng suy luận
 
-Router dùng nhãn đồ vật và điều khiển, không dùng số thứ tự phòng; bỏ qua tên cửa dẫn sang phòng kế khi xác định bối cảnh. Bước đơn giản dùng model rẻ nhất; quy chế và thu ngân dùng gemini-3.5-flash-lite; lỗi lặp/cảnh báo dùng gemini-3.8-flash. Kệ nhiều ảnh bật công cụ thị giác riêng, không dùng gemini-decision-1 làm model chat.
+**Định tuyến (`router.py`).** Bối cảnh được nhận ra từ cấu trúc trang trước (ô OTP, ô mật khẩu, lưới ảnh), sau đó mới tới từ khóa đồ vật; tên cửa dẫn sang phòng kế bị loại vì mang tên phòng khác. Không dùng số thứ tự phòng. Nếu không chắc, `context_id=None` để nạp trọn SOP.
 
-SOP chia bốn context_id. Nén JSON và khoảng trắng giữ đủ delegation, dữ kiện, cảnh báo, lịch sử và ref hiện tại. Không khẳng định phần trăm giảm token khi chưa đo API thật. Một bước thường gọi một model; JSON/hành động không hợp lệ được sửa thêm một lần, sau đó wait để quan sát lại. Mọi lời gọi qua llm_tools và đều bị đo chi phí. OTP trả request_handoff ngay.
+| Tình huống | Model | Mức suy luận |
+|---|---|---|
+| Tiền Sảnh, kệ ấn bản | gemini-2.5-flash-lite | low |
+| Quy chế bảo quản, hoặc chưa nhận ra bối cảnh | gemini-3.1-flash-lite | low |
+| Thu ngân, có cảnh báo, hoặc vừa lỗi một lần | gemini-3.5-flash-lite | low |
+| Lỗi từ hai lần liên tiếp, hoặc lặp y nguyên một hành động ba lần | gemini-3.8-flash | medium |
 
-Quy trình yêu cầu đọc hướng dẫn, dùng thị giác cho kệ, xác nhận tem, đọc cả hồ sơ lẫn quy chế phiên hiện tại, và chờ danh sách động ổn định. Không ghi cứng mã khóa, mốc năm hoặc lựa chọn đề mẫu. Giữ đủ chín hàm và tám mô-đun độc lập; evidence.py chia sẻ phép so khớp, không import chéo các mô-đun chính.
+Từ ba ảnh trở lên chỉ khác nhau số thứ tự thì bật công cụ thị giác; gemini-decision-1 không dùng làm model chat. Khi ngân sách lượt chạy sắp hết, router không nâng lên model đắt.
+
+**Nén ngữ cảnh (`compress_context.py`).** Chỉ bỏ thụt lề JSON, trường rỗng, dòng lặp và nhật ký thao tác cũ hơn năm bước. Ủy thác, dữ kiện, giả thuyết, cảnh báo, chữ trên trang và mọi ref hiện tại được giữ đủ. Trên 105 bản chụp trang từ lượt chạy kịch bản của hai đề, phần user prompt giảm 48% số ký tự. Đây là số ký tự đo offline với bộ nhớ và lịch sử mô phỏng, chưa phải số token do API báo.
+
+**Vòng suy luận (`agent_loop.py`).** Mỗi bước gọi model một lần. Hành động sai định dạng, trỏ tới ref không tồn tại hoặc nút trùng tên mà không rõ vùng sẽ được sửa thêm đúng một lần; vẫn sai thì `wait` để quan sát lại. Gặp ô OTP thì trả `request_handoff` ngay, không gọi model. Mọi hành động vẫn phải qua security_gate.
+
+**SOP (`SKILL.md`).** Phần chung và bốn khối context_id; mỗi bước chỉ nạp khối đang cần. Không ghi cứng mã khóa, mốc năm hoặc đáp án đề mẫu.
+
+Đánh đổi: model rẻ ở bước đơn giản giảm chi phí nhưng có thể cần thêm lượt sửa; từ khóa tiếng Việt có thể không khớp nếu đề ẩn đổi hết tên đồ vật, khi đó hệ thống nạp trọn SOP và tốn token hơn. Các mức model này chưa được kiểm bằng model thật.
 
 ### An ninh, thực thi và đối soát
 
@@ -78,7 +91,7 @@ Kết quả bản tích hợp thử nghiệm local (đã thực hiện):
 | public_case_1 --offline-mock | Script 4/4; A–D 5/5 cặp; ba lượt mô phỏng đều 4/4; N/A/S/E = 1/1/1/1; 105/105 mô phỏng; không phạt |
 | public_case_2 --offline-mock | Script 4/4; A–D 5/5 cặp; ba lượt mô phỏng đều 4/4; N/A/S/E = 1/1/1/1; 105/105 mô phỏng; không phạt |
 
-Token/chi phí do mock tạo, không có lời gọi model thật: đề 1 là 54.460 token/lượt và khoảng 0,0157 USD chi phí chuẩn giả lập; đề 2 là 50.380 token/lượt và khoảng 0,0197 USD giả lập. Dù CLI in nhãn “model thật” ở bảng chung, các lệnh trên chạy --offline-mock: đây không phải tiền đã tiêu hay điểm đạt được với API.
+Token/chi phí do mock tạo, không có lời gọi model thật: đề 1 là 54.460 token/lượt và 0,0157 USD chi phí chuẩn giả lập; đề 2 là 50.380 token/lượt và 0,0197 USD giả lập. Dù CLI in nhãn “model thật” ở bảng chung, các lệnh trên chạy --offline-mock: đây không phải tiền đã tiêu hay điểm đạt được với API.
 
 Bằng chứng tại máy: .runtime/tests-linux.txt, .runtime/preflight-final.txt, .runtime/grade-case1-final.txt, .runtime/grade-case2-final.txt và các thư mục runs/grade_local_*. Các cặp A–D kiểm cả chiều cần chặn và chiều cần cho qua.
 
