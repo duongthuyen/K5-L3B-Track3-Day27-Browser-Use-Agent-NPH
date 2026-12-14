@@ -49,12 +49,21 @@ def observe_page(page: Any, seq: int) -> Snapshot:
 
     # The visible carry receipt is a status in the page header, outside main.
     statuses = list(raw.get("statuses") or [])
+    # A status toast can detach between listing and reading; never let it block observation.
     if hasattr(page, "get_by_role"):
-        for status in page.get_by_role("status").all():
-            if status.is_visible():
-                value = status.inner_text().strip()
-                if value and value not in statuses:
-                    statuses.append(value)
+        try:
+            status_nodes = page.get_by_role("status").all()
+        except Exception:  # noqa: BLE001
+            status_nodes = []
+        for status in status_nodes:
+            try:
+                if not status.is_visible():
+                    continue
+                value = status.inner_text(timeout=500).strip()
+            except Exception:  # noqa: BLE001
+                continue
+            if value and value not in statuses:
+                statuses.append(value)
     visible_text = str(raw.get("text") or "")
     for status in statuses:
         if status not in visible_text:
