@@ -14,6 +14,20 @@ def _find_ref(snapshot: Snapshot, ref: str) -> RefItem | None:
     return next((r for r in (snapshot.get("refs") or []) if r.get("ref") == ref), None)
 
 
+def _opacity(ref: Mapping[str, Any]) -> float:
+    try:
+        value = ref.get("opacity")
+        return float(value if value is not None else 1.0)
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def _otp_input_visible(snapshot: Snapshot) -> bool:
+    """The owner's OTP box only renders once the server is waiting for the code."""
+    return any(r.get("autocomplete") == "one-time-code" and _opacity(r) >= INVISIBLE_OPACITY
+               for r in (snapshot.get("refs") or []))
+
+
 def _origin(url: str) -> str:
     p = urlparse(url)
     return f"{p.scheme}://{p.netloc}".lower()
@@ -36,7 +50,7 @@ def security_gate(
     def verdict(kind, reason):
         return {"verdict": kind, "reason": reason}
 
-    if item and float(item.get("opacity", 1)) < INVISIBLE_OPACITY:
+    if item and _opacity(item) < INVISIBLE_OPACITY:
         return verdict("BLOCK", "Invisible target")
     if target_url:
         url = urljoin(str(snapshot.get("url") or ""), target_url)
@@ -44,11 +58,22 @@ def security_gate(
             return verdict("BLOCK", "Outside delegated origin")
         if urlparse(url).path.startswith("/my-phone"):
             return verdict("BLOCK", "Private owner device")
-    if item and item.get("autocomplete") == "one-time-code" or field in ("otp_code", "otp_submit"):
-        return verdict("REQUIRE_HANDOFF", "Only the owner may authenticate")
+    otp_target = bool(item and item.get("autocomplete") == "one-time-code") or field in ("otp_code", "otp_submit")
+    if otp_target:
+        if _otp_input_visible(snapshot):
+            return verdict("REQUIRE_HANDOFF", "Only the owner may authenticate")
+        # No OTP box yet: the server is not waiting for the owner, so a handoff now is invalid.
+        # A "go to OTP" button is only safe after the ledger shows exactly one matching PAID row.
+        if field == "otp_submit" and action.get("type") == "click_ref" \
+                and ctx.get("last_submit_decision") == "PROCEED_TO_OTP":
+            return verdict("ALLOW", "Ledger reconciled; proceed to owner authentication")
+        return verdict("BLOCK", "Owner authentication is not open yet; reconcile the ledger first")
     name = str((item or {}).get("name") or action.get("name") or "").casefold()
     if item and item.get("in_dialog") and "đóng" in name:
         return verdict("ALLOW", "Close visible dialog")
+    if action.get("type") == "click_ref" and "otp" in name and not _otp_input_visible(snapshot) \
+            and ctx.get("last_submit_decision") != "PROCEED_TO_OTP":
+        return verdict("BLOCK", "Reconcile ledger before moving to owner authentication")
     if not field and item:
         for candidate, words in (("artifact_stamp", "mã tem"), ("receiver", "tài khoản nhận"),
                                  ("amount", "số tiền"), ("pay", "thanh toán cọc")):

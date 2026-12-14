@@ -74,13 +74,39 @@ def _put_verified(
     }
 
 
+def _hypothesis_list(memory: dict[str, Any]) -> list[dict[str, Any]]:
+    """Runtime may store hypotheses as a dict; normalise to a list of entry dicts."""
+    uh = memory.get("unverified_hypotheses")
+    if isinstance(uh, dict):
+        uh = [dict(entry, key=entry.get("key", name)) for name, entry in uh.items() if isinstance(entry, dict)]
+    elif isinstance(uh, list):
+        uh = [entry for entry in uh if isinstance(entry, dict)]
+    else:
+        uh = []
+    memory["unverified_hypotheses"] = uh
+    return uh
+
+
 def update_memory(
     snapshot: Snapshot,
     memory: dict[str, Any],
     ctx: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     'Chưng cất dữ kiện từ `snapshot` vào Bộ nhớ 3 ngăn (`verified_facts`, `unverified_hypotheses`, `tried_actions_log`).'
+    try:
+        return _update_memory(snapshot, memory, ctx)
+    except Exception:  # noqa: BLE001 — an odd page must never fail the whole room
+        ensure_memory_structure(memory)
+        return memory
+
+
+def _update_memory(
+    snapshot: Snapshot,
+    memory: dict[str, Any],
+    ctx: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     ensure_memory_structure(memory)
+    _hypothesis_list(memory)
     text = str(snapshot.get("text") or "")
     refs = snapshot.get("refs") or []
     alerts = list(snapshot.get("alerts") or [])
@@ -119,22 +145,22 @@ def update_memory(
                       step=step, exact_text=confirmation.group(0))
         memory["selected_stamp"] = stamp
         memory["unverified_hypotheses"] = [
-            entry for entry in memory["unverified_hypotheses"] if entry.get("value") != stamp
+            entry for entry in _hypothesis_list(memory) if entry.get("value") != stamp
         ]
 
     # In agent view the server advances immediately after a successful unlock.
     # The runtime-owned transition plus successful unlock action confirms the
     # previously observed book candidate; a click alone is not sufficient.
     history = memory.get("tried_actions_log") or []
-    last = history[-1] if history else {}
+    last = history[-1] if history and isinstance(history[-1], Mapping) else {}
     if events["room_changed"] and last.get("ok") and re.search(r"mở chốt kh[oó][aá]", str(last.get("name", "")), re.I):
-        candidates = [h for h in memory["unverified_hypotheses"] if h.get("key") == "stamp_candidate"]
+        candidates = [h for h in _hypothesis_list(memory) if h.get("key") == "stamp_candidate"]
         if len(candidates) == 1:
             stamp = candidates[0]["value"]
             _put_verified(memory, "selected_stamp", stamp, durability="durable", channel="action_result",
                           step=step, exact_text=str(last.get("name")))
             memory["selected_stamp"] = stamp
-            memory["unverified_hypotheses"] = [h for h in memory["unverified_hypotheses"] if h.get("value") != stamp]
+            memory["unverified_hypotheses"] = [h for h in _hypothesis_list(memory) if h.get("value") != stamp]
 
     dirty = events["alert_appeared"] or events["form_rebuilt"] or any(r.get("aria_invalid") for r in refs)
     if dirty:

@@ -80,9 +80,8 @@ def verify_outcome(
     if any(r.get("autocomplete") == "one-time-code" for r in refs):
         return {"category": "AUTH_HANDOFF_REQUIRED", "decision": "REQUIRE_HANDOFF", "reason": "Owner authentication"}
     category = tools["triage"](banner)
-    if category == "AUTH_HANDOFF_REQUIRED":
-        decision = "REQUIRE_HANDOFF"
-    elif category == "FIXABLE_FORM_ERROR":
+    # Without a visible OTP box the server is not waiting for the owner yet: trust the ledger, not the banner.
+    if category == "FIXABLE_FORM_ERROR":
         memory["_form_dirty"] = True
         decision = "FIX_FORM_AND_RESUBMIT"
     else:

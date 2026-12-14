@@ -50,7 +50,10 @@ def _plain(text: Any) -> str:
 
 def _visible(ref: Mapping[str, Any]) -> bool:
     opacity = ref.get("opacity")
-    return opacity is None or float(opacity) >= MIN_VISIBLE_OPACITY
+    try:
+        return opacity is None or float(opacity) >= MIN_VISIBLE_OPACITY
+    except (TypeError, ValueError):
+        return True
 
 
 def _is_exit_door(name: str) -> bool:
@@ -98,6 +101,25 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
 
     `gemini-decision-1` không bao giờ nằm ở khóa `model`; nó chỉ được bật qua `use_visual_decision`.
     """
+    try:
+        return _select_model(snapshot, ctx)
+    except Exception:  # noqa: BLE001 — a routing bug must not fail the room; load the full SOP instead
+        refs = [r for r in (snapshot.get("refs") or []) if isinstance(r, Mapping)]
+        shelf = sum(1 for r in refs if r.get("role") == "img") >= MIN_SHELF_IMAGES
+        return {
+            "model": MODEL_CAREFUL,
+            "reasoning_effort": "low",
+            "max_output_tokens": 1500,
+            "temperature": 0.0,
+            "send_image": shelf,
+            "use_visual_decision": shelf,
+            "context_id": None,
+            "subgoal": "quan sát để nhận ra khu vực hiện tại",
+            "reason": "định tuyến gặp dữ liệu lạ, dùng cấu hình an toàn và nạp trọn SOP",
+        }
+
+
+def _select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     refs = [r for r in (snapshot.get("refs") or []) if _visible(r)]
     shelf = _has_unlabelled_shelf(refs)
     context_id = _detect_context(refs, shelf)

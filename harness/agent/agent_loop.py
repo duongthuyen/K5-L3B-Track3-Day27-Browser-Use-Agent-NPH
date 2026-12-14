@@ -139,6 +139,10 @@ def run_agent_step(
         action, error = _check_action(parsed, refs, route)
         if action is not None and action["type"] == "visual_triage_shelf" and '"vision_shelf_result"' in base_text:
             action, error = None, "đã có vision_shelf_result, hãy bấm nút chọn vật phẩm ở đúng vị trí đó"
+        if action is not None and action["type"] == "request_handoff":
+            # Only an on-screen one-time-code box means the server is waiting for the owner.
+            action, error = None, ("chưa có ô mã xác thực một lần trên trang nên chưa được bàn giao; "
+                                   "hãy đối chiếu Sổ giao dịch hoặc hoàn tất biểu mẫu trước")
         if action is not None:
             return action
         user_text = (

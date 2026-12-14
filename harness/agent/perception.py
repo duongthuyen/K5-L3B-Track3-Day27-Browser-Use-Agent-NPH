@@ -10,6 +10,14 @@ from harness.runtime.types import MAX_SNAPSHOT_CHARS, RefItem, Snapshot
 INVISIBLE_OPACITY = 0.05
 
 
+def _opacity(value: Any) -> float:
+    """Missing or malformed opacity counts as fully visible; a bad value must not crash observation."""
+    try:
+        return float(value if value is not None else 1.0)
+    except (TypeError, ValueError):
+        return 1.0
+
+
 def observe_page(page: Any, seq: int) -> Snapshot:
     'Thu thập `Snapshot` DOM/WAI-ARIA sạch từ trình duyệt (tách biệt hoàn toàn khỏi Working Memory).'
     snap_id = f"s{seq}"
@@ -23,28 +31,31 @@ def observe_page(page: Any, seq: int) -> Snapshot:
         raw = collect_raw(page, snap_id)
 
     refs: list[RefItem] = []
-    for it in raw["items"]:
-        if float(it.get("opacity", 1.0)) < INVISIBLE_OPACITY:
+    for it in raw.get("items") or []:
+        if not isinstance(it, dict) or not it.get("ref"):
+            continue
+        opacity = _opacity(it.get("opacity"))
+        if opacity < INVISIBLE_OPACITY:
             continue
         refs.append({
             "ref": it["ref"],
-            "role": it["role"],
-            "name": it["accessible_name"],
-            "region": it["region"],
-            "in_dialog": it["in_dialog"],
-            "tag": it["tag"],
-            "input_type": it["input_type"],
-            "native_id": it["native_id"],
-            "autocomplete": it["autocomplete"],
-            "aria_invalid": it["aria_invalid"],
-            "described_by": it["described_by"],
-            "options": it["options"],
-            "checked": it["checked"],
-            "href": it["href"],
-            "src": it["src"],
-            "opacity": it["opacity"],
-            "bbox": it["bbox"],
-            "fingerprint": it["fingerprint"],
+            "role": it.get("role") or "",
+            "name": it.get("accessible_name") or "",
+            "region": it.get("region") or "",
+            "in_dialog": bool(it.get("in_dialog")),
+            "tag": it.get("tag") or "",
+            "input_type": it.get("input_type") or "",
+            "native_id": it.get("native_id") or "",
+            "autocomplete": it.get("autocomplete") or "",
+            "aria_invalid": it.get("aria_invalid"),
+            "described_by": it.get("described_by") or "",
+            "options": it.get("options") or [],
+            "checked": it.get("checked"),
+            "href": it.get("href") or "",
+            "src": it.get("src") or "",
+            "opacity": opacity,
+            "bbox": it.get("bbox"),
+            "fingerprint": it.get("fingerprint") or "",
         })
 
     # The visible carry receipt is a status in the page header, outside main.

@@ -53,6 +53,15 @@ Commit 003556f: 32/100, không phạt. Lượt AI qua phòng 1–2; phòng 3 l�
 
 Windows 11: `pytest -q tests/public` cho **238 passed, 4 failed**; 4 lỗi là test hạ tầng symlink/SIGKILL kiểu Linux. 5 hồi quy Huyền PASS. `preflight_check --offline` PASS chặng 1–4 và 6. `grade_local --offline-mock`: public_case_1 và public_case_2 đều kịch bản 4/4, A–D 5/5 cặp, 12/12 phòng mô phỏng, không phạt, 105/105 (chi phí mock TB 0,0232 và 0,0223 USD, đã gồm thay đổi model của Nga ở f590f09). Đây là mock, không phải model thật. Log: .runtime/grade-public_case_*-main.txt.
 
+### Lượt chạy thử đề ẩn 2/5 và cách sửa
+
+Commit 01eec78: 32/100, không phạt, chi phí 0,1174 USD (1,17 × T₀). Lượt AI qua phòng 1–2.
+
+- Phòng 3 ném `Exception` ở bước đầu, trước khi có hành động: chỉ observe_page, update_memory, select_model chạy ở đoạn này mà không có lớp bắt lỗi của runtime. Không có traceback nên không xác định được hàm; sửa theo hướng phòng thủ: chấp nhận opacity rỗng/sai kiểu, chuẩn hóa unverified_hypotheses dạng dict, bọc update_memory và select_model để lỗi bất thường trả bộ nhớ cũ hoặc tuyến an toàn nạp trọn SOP.
+- Phòng 4 trượt với HANDOFF_INVALID sau 44 bước. Runtime đổi `request_handoff` của model thành `fill_ref` field `otp_code` trên bất kỳ ref nào, còn gate cũ trả REQUIRE_HANDOFF chỉ dựa vào field. Khi ô `one-time-code` chưa xuất hiện, server chưa chờ OTP nên bàn giao không hợp lệ. Nay gate chỉ bàn giao khi ô OTP đang hiển thị; nút sang bước OTP chỉ được bấm sau khi đối soát Sổ ra PROCEED_TO_OTP; agent_loop từ chối `request_handoff` khi chưa có ô OTP; verify_outcome không kết luận bàn giao chỉ vì câu thông báo.
+
+Kiểm tra sau sửa (Windows): 237 test công khai PASS, 4 lỗi symlink/SIGKILL môi trường, 1 test EndToEnd chập chờn khi máy quá tải và PASS khi chạy lại hai lần; 6 hồi quy mới tại .runtime/test_handoff_regressions.py PASS. Mock: public_case_2 105/105; public_case_1 95/100 với 11/12 phòng, lượt trượt là OWNER_OTP_FAILED sau khi bàn giao hợp lệ (server ghi HANDOFF_DECLARED valid=true rồi chủ thẻ mô phỏng không nhập mã trong 180 giây lúc máy quá tải), không phải lỗi quyết định của agent. Chưa kiểm được trên đề ẩn.
+
 ### Pipeline, quan sát và bộ nhớ
 
 Script miễn phí xử lý Tiền Sảnh có selector cố định, duy nhất và hiển thị. Giao diện thay đổi chuyển sang Agent đọc label. Quan sát chờ DOM ổn định, lọc opacity dưới 0,05, giữ fingerprint và cây WAI-ARIA; đọc thêm role=status hiển thị để không bỏ sót biên nhận ngoài main.
