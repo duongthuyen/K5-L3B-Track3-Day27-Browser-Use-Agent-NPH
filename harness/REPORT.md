@@ -14,7 +14,7 @@ Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh
 |---|---|
 | Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 5 test hồi quy riêng đều PASS |
 | Nga: router / compress_context / agent_loop / SKILL.md | Đã triển khai; test Router, CompressContext, AgentLoop và three-layer instructions đều PASS; đã chạy lẻ ba phòng bằng model thật, chưa đo bằng grade_local |
-| Phương: security_gate / browser_tools / evidence helpers | Reviewed; 13 targeted tests PASS (229 deselected); end-to-end/grade not rerun |
+| Phương: security_gate / browser_tools / evidence helpers | Phương đã rà và giữ bản trên main (d4e2464, e58c83e); 13 test SecurityGate/BrowserTools PASS. Code trùng 01eec78 nên kết quả end-to-end và mock 4/4 ở mục kiểm tra 23:05 áp dụng nguyên |
 | Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 10 phút/lần đến 23:59; model thật cần API hợp lệ |
 
 ## 1. Các lựa chọn kiến trúc của nhóm
