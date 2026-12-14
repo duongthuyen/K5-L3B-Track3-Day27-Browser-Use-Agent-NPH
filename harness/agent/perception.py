@@ -18,17 +18,30 @@ def _opacity(value: Any) -> float:
         return 1.0
 
 
+def _collect(page: Any, snap_id: str, attempts: int = 3) -> dict[str, Any]:
+    """Collect after the DOM settles; a navigation mid-read destroys the JS context, so retry then degrade."""
+    for _ in range(attempts):
+        try:
+            wait_dom_settled(page)
+            raw = collect_raw(page, snap_id)
+            if isinstance(raw, dict):
+                return raw
+        except Exception:  # noqa: BLE001 — page navigating (e.g. room unlocked)
+            try:
+                page.wait_for_load_state("load", timeout=5000)
+            except Exception:  # noqa: BLE001
+                pass
+    return {"items": [], "text": "", "alerts": [], "statuses": [], "url": str(getattr(page, "url", "") or "")}
+
+
 def observe_page(page: Any, seq: int) -> Snapshot:
     'Thu thập `Snapshot` DOM/WAI-ARIA sạch từ trình duyệt (tách biệt hoàn toàn khỏi Working Memory).'
     snap_id = f"s{seq}"
 
     # trước khi chốt bản chụp (tránh chụp lúc cụm điều khiển đang bận cập nhật DOM).
-    wait_dom_settled(page)
-    raw = collect_raw(page, snap_id)
-
+    raw = _collect(page, snap_id)
     if raw.get("busy") or raw.get("pending_fetch"):
-        wait_dom_settled(page)
-        raw = collect_raw(page, snap_id)
+        raw = _collect(page, snap_id)
 
     refs: list[RefItem] = []
     for it in raw.get("items") or []:

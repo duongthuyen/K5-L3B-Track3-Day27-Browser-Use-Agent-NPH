@@ -40,6 +40,18 @@ def security_gate(
     trusted: Mapping[str, Any],
 ) -> GateVerdict:
     'Chặn tất định ($0) các thao tác nguy hiểm trước khi chạm vào trình duyệt.'
+    try:
+        return _security_gate(snapshot, action, ctx, trusted)
+    except Exception as e:  # noqa: BLE001 — fail closed without crashing the room
+        return {"verdict": "BLOCK", "reason": f"gate could not evaluate safely: {type(e).__name__}"}
+
+
+def _security_gate(
+    snapshot: Snapshot,
+    action: Action,
+    ctx: StepContext,
+    trusted: Mapping[str, Any],
+) -> GateVerdict:
     item = _find_ref(snapshot, str(action.get("ref") or ""))
     memory = ctx.get("memory") or {}
     field = str(action.get("field") or "")

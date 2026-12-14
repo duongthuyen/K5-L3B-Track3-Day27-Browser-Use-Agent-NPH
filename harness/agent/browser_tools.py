@@ -14,6 +14,21 @@ def _find_ref(snapshot: Snapshot, ref: str) -> RefItem | None:
 
 def execute_action(page: Any, snapshot: Snapshot, action: Action) -> ExecuteResult:
     'Phân giải phần tử theo ngữ nghĩa WAI-ARIA, đối chiếu vân tay chống `STALE_REF` rồi thực thi thao tác.'
+    try:
+        return _execute_action(page, snapshot, action)
+    except Exception as e:  # noqa: BLE001 — e.g. the page navigated while the ref was being checked
+        return {"ok": False, "error_code": "STALE_REF", "need_reobserve": True,
+                "detail": f"trang thay đổi khi thao tác: {type(e).__name__}"}
+
+
+def _opacity(value: Any) -> float:
+    try:
+        return float(value if value is not None else 1.0)
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def _execute_action(page: Any, snapshot: Snapshot, action: Action) -> ExecuteResult:
     act_type = action.get("type")
     if act_type == "navigate":
         page.goto(str(action.get("url", "")), wait_until="load")
@@ -34,9 +49,11 @@ def execute_action(page: Any, snapshot: Snapshot, action: Action) -> ExecuteResu
         item = candidates[0]
         ref = item["ref"]
     st = ref_state(page, ref)
+    if not isinstance(st, Mapping):
+        return {"ok": False, "error_code": "STALE_REF", "need_reobserve": True, "detail": "DOM changed"}
     if not st.get("connected") or st.get("fingerprint") != item.get("fingerprint"):
         return {"ok": False, "error_code": "STALE_REF", "need_reobserve": True, "detail": "DOM changed"}
-    if float(st.get("opacity", item.get("opacity", 1))) < 0.05:
+    if _opacity(st.get("opacity", item.get("opacity"))) < 0.05:
         return {"ok": False, "error_code": "STALE_REF", "need_reobserve": True, "detail": "Target became invisible"}
 
     el = ref_handle(page, ref)
