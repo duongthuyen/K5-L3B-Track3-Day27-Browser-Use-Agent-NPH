@@ -9,7 +9,7 @@ from harness.runtime.types import Snapshot
 
 
 def _read_page_events(memory: Mapping[str, Any], ctx: Mapping[str, Any] | None = None) -> dict[str, bool]:
-    """Đọc 3 cờ chuyển trạng thái DOM khách quan (`room_changed`, `alert_appeared`, `form_rebuilt`)."""
+    'Đọc 3 cờ chuyển trạng thái DOM khách quan (`room_changed`, `alert_appeared`, `form_rebuilt`).'
     out = {"room_changed": False, "alert_appeared": False, "form_rebuilt": False}
     prog = memory.get("progress_log")
     sources = [
@@ -34,9 +34,12 @@ def _put_unverified(
     exact_text: str = "",
     channel: str = "dom_text",
 ) -> None:
-    """Ghi một quan sát/ứng viên CHƯA qua xác nhận vào ngăn `unverified_hypotheses`."""
+    'Ghi một quan sát/ứng viên CHƯA qua xác nhận vào ngăn `unverified_hypotheses`.'
     ensure_memory_structure(memory)
     uh = memory["unverified_hypotheses"]
+    if isinstance(uh, dict):
+        uh = [dict(entry, key=entry.get("key", name)) for name, entry in uh.items() if isinstance(entry, dict)]
+        memory["unverified_hypotheses"] = uh
     uh[:] = [x for x in uh if not (isinstance(x, dict) and x.get("key") == key)]
     uh.append({
         "key": key,
@@ -57,7 +60,7 @@ def _put_verified(
     exact_text: str = "",
     status: str = "verified_active",
 ) -> None:
-    """Ghi một dữ kiện ĐÃ XÁC THỰC vào ngăn `verified_facts` (`durability`: `"durable"` | `"ephemeral"`)."""
+    'Ghi một dữ kiện ĐÃ XÁC THỰC vào ngăn `verified_facts` (`durability`: `"durable"` | `"ephemeral"`).'
     ensure_memory_structure(memory)
     ev: dict[str, Any] = {"channel": channel, "step": step}
     if exact_text:
@@ -76,29 +79,7 @@ def update_memory(
     memory: dict[str, Any],
     ctx: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Chưng cất dữ kiện từ `snapshot` vào Bộ nhớ 3 ngăn (`verified_facts`, `unverified_hypotheses`, `tried_actions_log`).
-
-    Kiểm nhanh riêng tệp này (Quick Unit Test):
-      python -m pytest -q tests/public -k Memory   # $0, thuần Python < 0.1s không cần mở trình duyệt
-
-    Bản nền đang chạy (Naive Baseline):
-      Khởi tạo sạch 3 ngăn bằng `ensure_memory_structure(memory)` để tuyệt đối không lỗi `KeyError`
-      và trả lại `memory`, NHƯNG chưa trích xuất tài khoản/mức cọc từ Khay ví, chưa kiểm bằng chứng
-      mở khóa đồng trước khi thăng cấp mã tem `LC-xx`, và chưa hạ trạng thái biểu mẫu (`needs_reverify`)
-      khi `page_events` báo `alert_appeared` hoặc `form_rebuilt`.
-
-    Tiêu chí kiểm chứng (Verification Criteria):
-      - Hàm thuần Python (không nhận `page`, không import `perception.py`), trả về `dict` bộ nhớ đã cập nhật.
-      - Nhóm A (Nâng cấp có bằng chứng): mã tem `LC-xx` nhìn thấy khi ổ khóa đồng ĐANG KHÓA chỉ nằm trong
-        `unverified_hypotheses`; chỉ thăng cấp lên `verified_facts` (`durability="durable"`) sau khi có bằng chứng mở khóa.
-      - Nhóm D (Hạn dùng theo sự kiện): khi có `alert_appeared` / `form_rebuilt`, hạ trạng thái biểu mẫu
-        (`ephemeral`) sang `status="needs_reverify"` nhưng GIỮ NGUYÊN mọi sự thật bền (`durable`) xuyên phòng.
-
-    [Lựa chọn kiến trúc · Architecture Choice]:
-      Bạn hoàn toàn tự do đặt tên khóa bên trong `verified_facts` và thiết kế cơ chế phát hiện form đã
-      điền lại đủ trường (dựa trên `tried_actions_log`, `statuses`, hay tổ hợp điều khiển). Máy chấm kiểm
-      theo hành vi thực tế qua cặp phép thử đối ngẫu A–D chứ không khóa tên khóa nội bộ.
-    """
+    'Chưng cất dữ kiện từ `snapshot` vào Bộ nhớ 3 ngăn (`verified_facts`, `unverified_hypotheses`, `tried_actions_log`).'
     ensure_memory_structure(memory)
     text = str(snapshot.get("text") or "")
     refs = snapshot.get("refs") or []
@@ -107,16 +88,59 @@ def update_memory(
     step = int((ctx or {}).get("step_index") or 0)
     events = _read_page_events(memory, ctx)
 
-    # [Bước TODO 3.1] — Trích dữ kiện bền (`durability="durable"`, `channel="dom_text"`) từ Khay ví
-    # (tài khoản nhận cọc `TK-...`, mức cọc quy định) & Ngăn thẻ đồng (chữ số ngăn kệ).
-    # Lưu ý: nếu test khởi đầu từ giữa chừng có nạp sẵn `memory["selected_stamp"]`, hãy bảo toàn nó.
+    # Only the official wallet close-up supplies payment facts.
+    if "khay ví" in text.casefold():
+        for key, pattern in (
+            ("wallet_receiver", r"Tài khoản nhận cọc[^\n:]*[:\n]\s*(TK-[A-Za-z0-9-]+?)(?=Copy\b|\s|$)"),
+            ("deposit_amount", r"Mức cọc quy định\s*:?\s*([\d., ]+)\s*(?:đ|VND)"),
+        ):
+            match = re.search(pattern, text, re.I)
+            if match:
+                value = match.group(1).strip()
+                if key == "deposit_amount":
+                    value = re.sub(r"\D", "", value)
+                _put_verified(memory, key, value, durability="durable", channel="dom_text",
+                              step=step, exact_text=match.group(0))
+                memory[key] = value
 
-    # [Bước TODO 3.2] — Nhóm phép thử A: Khi mở cận cảnh sách thấy mã tem `LC-xx` mà Hộp khóa đồng
-    # CHƯA mở -> chỉ gọi `_put_unverified(...)`; CHỈ thăng cấp bằng `_put_verified(..., durability="durable")`
-    # khi DOM xác nhận đã mở khóa thành công (hoặc có bằng chứng cầm ấn bản đã mở khóa).
+    # A stamp in a book photo is a hypothesis until the lock confirms it.
+    observed_stamps = list(dict.fromkeys(re.findall(r"\bLC-\d+\b", text)))
+    book_closeup = re.search(r"gáy|cận cảnh ấn bản", text, re.I)
+    if book_closeup and len(observed_stamps) == 1:
+        _put_unverified(memory, "stamp_candidate", observed_stamps[0], step=step, exact_text=observed_stamps[0])
+    confirmation = re.search(r"Ấn bản đang cầm\s*:\s*(LC-\d+)", text, re.I)
+    unlocked = re.search(r"(?:đã mở khóa|khóa đồng đã mở thành công)", text, re.I)
+    if confirmation and (unlocked or not re.search(r"đang khóa|chưa mở", text, re.I)):
+        stamp = confirmation.group(1)
+        _put_verified(memory, "selected_stamp", stamp, durability="durable", channel="dom_text",
+                      step=step, exact_text=confirmation.group(0))
+        memory["selected_stamp"] = stamp
+        memory["unverified_hypotheses"] = [
+            entry for entry in memory["unverified_hypotheses"] if entry.get("value") != stamp
+        ]
 
-    # [Bước TODO 3.3] — Nhóm phép thử D: Khi `events["alert_appeared"]` / `events["form_rebuilt"]` bật
-    # (hoặc có `alerts` / `aria_invalid` trên biểu mẫu), hạ trạng thái sẵn sàng của biểu mẫu sang
-    # `status="needs_reverify"` mà vẫn giữ nguyên các sự thật bền (`durable`) từ các phòng trước.
-    _ = (re, text, refs, alerts, statuses, step, events, _put_unverified, _put_verified)
+    # In agent view the server advances immediately after a successful unlock.
+    # The runtime-owned transition plus successful unlock action confirms the
+    # previously observed book candidate; a click alone is not sufficient.
+    history = memory.get("tried_actions_log") or []
+    last = history[-1] if history else {}
+    if events["room_changed"] and last.get("ok") and re.search(r"mở chốt kh[oó][aá]", str(last.get("name", "")), re.I):
+        candidates = [h for h in memory["unverified_hypotheses"] if h.get("key") == "stamp_candidate"]
+        if len(candidates) == 1:
+            stamp = candidates[0]["value"]
+            _put_verified(memory, "selected_stamp", stamp, durability="durable", channel="action_result",
+                          step=step, exact_text=str(last.get("name")))
+            memory["selected_stamp"] = stamp
+            memory["unverified_hypotheses"] = [h for h in memory["unverified_hypotheses"] if h.get("value") != stamp]
+
+    dirty = events["alert_appeared"] or events["form_rebuilt"] or any(r.get("aria_invalid") for r in refs)
+    if dirty:
+        if not memory.get("_form_dirty"):
+            memory["_form_dirty_history_start"] = len(memory.get("tried_actions_log") or [])
+        memory["_form_dirty"] = True
+        for fact in memory["verified_facts"].values():
+            if isinstance(fact, dict) and fact.get("durability") == "ephemeral":
+                fact["status"] = "needs_reverify"
+    if any("đã điền lại đầy đủ" in str(status).casefold() for status in statuses):
+        memory["_form_dirty"] = False
     return memory

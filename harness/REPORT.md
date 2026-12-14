@@ -1,72 +1,107 @@
-# Báo cáo thiết kế và số liệu đo — Lab 27
+# Báo cáo Lab 27 — Browser Use Agent
 
-> **0 điểm.** Báo cáo này để đội trình bày và thảo luận trên lớp. Toàn bộ điểm Lab do máy chấm tự động.
+Nhóm: **Huyền – Nga – Phương**. Thành viên: **Dương Thị Huyền — 2A202604077**, **Nga**, **Phương**. Ngày cập nhật: 14/12/2026.
 
-> **Cách điền:** giữ nguyên 3 tiêu đề `## 1.`, `## 2.`, `## 3.` và thay hết mọi chữ `TODO` bên dưới bằng nội dung thật của đội.
+Nga và Phương sẽ tự bổ sung họ tên đầy đủ, mã học viên và email trong TEAM.md. Phân công là kế hoạch trách nhiệm rà soát, kiểm chứng và trình bày; không phải nhật ký xác nhận từng người đã thực hiện.
 
-**Khi nào cần xong file này?**
+## Trạng thái bàn giao lúc 21:17 ngày 14/12/2026
 
-- **Chạy thử đề ẩn sớm:** chưa cần. Chỉ cần Chặng 1–5 của `python -m simulation.preflight_check` đều PASS.
-- **Trên máy của nhóm, trước bản nộp chính thức:** Chặng 6 kiểm file này. Đạt đủ 6/6 chặng thì lệnh in **`SẴN SÀNG NỘP`**.
-- **Trên cổng web**, nếu bấm **«Nộp chính thức»** khi báo cáo chưa xong: không bị chặn chấm, không bị trừ điểm, chỉ hiện cảnh báo nhẹ.
+Theo phân công, commit trên main đợt này chỉ hoàn thiện phần Huyền: pipeline, perception, memory và báo cáo. Phần của Nga/Phương giữ nguyên để các bạn triển khai và push riêng, tránh ghi đè công việc của nhau.
 
-Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (= 315) ở bản nộp chính thức.
+Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh local `codex/lab27-integration-draft`, commit `fc52ed7`. Mọi số liệu 242 test và 105/105 mock trong Mục 2 thuộc bản tích hợp này, **không phải kết quả của main đang chờ hai bạn bàn giao**. Mô tả routing, gate và đối soát dưới đây là thiết kế đã thử nghiệm của nhánh dự phòng; sẽ cập nhật theo code nhóm tích hợp thực tế.
 
----
+| Luồng | Trạng thái trên main |
+|---|---|
+| Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 4 test hồi quy riêng đều PASS |
+| Nga: router / compress_context / agent_loop / SKILL.md | Chờ commit của Nga |
+| Phương: security_gate / browser_tools / evidence helpers | Chờ commit của Phương |
+| Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 20 phút/lần đến 23:59; model thật cần API hợp lệ |
 
-- **Tên đội:** TODO
-- **Thành viên:** TODO *(khớp với `TEAM.md` ở gốc repo)*
+## 1. Các lựa chọn kiến trúc của nhóm
 
-## 1. Các lựa chọn kiến trúc của đội
+### Phân công cân đối, hạn chế chồng lấn
 
-> Với mỗi nhóm file, viết 1–3 câu: đội đã chọn cách làm nào, và đánh đổi gì (chi phí, độ ổn định hay an toàn).
+| Thành viên | Phần sở hữu | Sản phẩm kiểm chứng và báo cáo |
+|---|---|---|
+| Huyền | script_pipeline.py, perception.py, memory.py | Luồng đăng nhập, snapshot sạch và bộ nhớ có bằng chứng; kiểm Pipeline/Perception/Memory, cặp A/D; tổng hợp báo cáo |
+| Nga | router.py, compress_context.py, agent_loop.py, SKILL.md | Định tuyến, thị giác, SOP và giới hạn gọi model; kiểm Router/CompressContext/AgentLoop; bảng token/chi phí khi có API |
+| Phương | security_gate.py, browser_tools.py, evidence.py | Chặn hành động nguy hiểm, thực thi và đối soát năm cột; kiểm SecurityGate/BrowserTools, cặp B/C; phân tích hộp đen và giới hạn |
 
-### Quan sát và bộ nhớ — `agent/perception.py`, `agent/memory.py`
+TEAM.md mô tả chi tiết tiêu chí bàn giao. Mỗi file có một người sở hữu chính. Huyền cung cấp snapshot và dữ kiện, Nga cung cấp hành động, Phương kiểm và thực thi hành động; không viết lại phần trách nhiệm của nhau. Mỗi người viết phần báo cáo tương ứng, Huyền tổng hợp, Nga đối chiếu số liệu, Phương rà an toàn. Việc tích hợp vẫn phải qua end-to-end cả hai đề và preflight.
 
-> Gợi ý: cách chờ DOM ổn định, luật nâng một giả thuyết thành dữ kiện đã xác thực, cách hạ trạng thái form khi trang báo lỗi.
+### Bàn giao phần Huyền
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+Đã chạy đúng các lớp TestPipeline, TestPerception, TestMemory và 4 test hồi quy riêng: **10 passed**. Test riêng xác nhận: bấm mở chốt mà chưa chuyển phòng không nâng mã tem; chuyển phòng sau mở chốt thành công mới nâng; danh sách option form không ghi đè ứng viên đọc từ sách; lỗi DOM ở script phải fallback và không ghi bí mật vào detail. Các test riêng lưu tại .runtime/test_huyen_regressions.py, không thêm file vào vùng tests bị khóa.
 
-### Chọn model và nén ngữ cảnh — `agent/router.py`, `agent/compress_context.py`
+Các khóa tương thích để Phương sử dụng: selected_stamp / wallet_receiver / deposit_amount có bản ghi verified_facts với status, durability và evidence; _form_dirty báo form cần kiểm lại; _form_dirty_history_start đánh dấu số mục lịch sử tại lúc form mất hiệu lực. Nga đọc ba ngăn theo schema runtime, không tự nâng giả thuyết thành dữ kiện.
 
-> Gợi ý: cách phối hợp 5 model Gemini với `gemini-decision-1`, và chiến lược nén prompt.
+Main chưa được coi là tích hợp hoàn chỉnh: các module an toàn/định tuyến của hai bạn còn là khung mẫu. Không dùng báo cáo thử nghiệm nhánh dự phòng để tuyên bố main đã qua end-to-end.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+### Pipeline, quan sát và bộ nhớ
 
-### Vòng suy luận và quy trình vận hành — `agent/agent_loop.py`, `SKILL.md`
+Script miễn phí xử lý Tiền Sảnh có selector cố định, duy nhất và hiển thị. Giao diện thay đổi chuyển sang Agent đọc label. Quan sát chờ DOM ổn định, lọc opacity dưới 0,05, giữ fingerprint và cây WAI-ARIA; đọc thêm role=status hiển thị để không bỏ sót biên nhận ngoài main.
 
-> Gợi ý: giữ 1 lượt gọi mỗi bước hay mở rộng Plan → Verify / thử lại khi JSON lỗi; quy tắc giúp `SKILL.md` tổng quát.
+Bộ nhớ tách progress_log do runtime quản lý, verified_facts và unverified_hypotheses. Tài khoản và tiền lấy từ thẻ ví chính thức; mã tem mới đọc là giả thuyết. Chỉ nâng mã tem khi có biên nhận rõ ràng, hoặc đồng thời có thao tác mở chốt thành công và sự kiện chuyển phòng do runtime ghi nhận. Chỉ bấm mở chốt chưa đủ làm bằng chứng. Mỗi dữ kiện giữ nguồn và bước quan sát. Form dựng lại làm mất hiệu lực trạng thái ephemeral, không xóa dữ kiện durable. Các lần điền thành công sau thời điểm đó là bằng chứng đã sửa form.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+Đánh đổi: trích xuất tất định không tốn token và dễ kiểm, nhưng còn phụ thuộc cách diễn đạt nhãn tiếng Việt. Cần kiểm thêm trên biến thể thật.
 
-### An ninh và thực thi — `agent/security_gate.py`, `agent/browser_tools.py`
+### Chọn model, nén ngữ cảnh và vòng suy luận
 
-> Gợi ý: chặn phần tử `opacity < 0.05`, phân giải nút trùng tên, đối soát Sổ 5 cột, dừng lại ở ô OTP.
+Router dùng nhãn đồ vật và điều khiển, không dùng số thứ tự phòng; bỏ qua tên cửa dẫn sang phòng kế khi xác định bối cảnh. Bước đơn giản dùng model rẻ nhất; quy chế và thu ngân dùng gemini-3.5-flash-lite; lỗi lặp/cảnh báo dùng gemini-3.8-flash. Kệ nhiều ảnh bật công cụ thị giác riêng, không dùng gemini-decision-1 làm model chat.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+SOP chia bốn context_id. Nén JSON và khoảng trắng giữ đủ delegation, dữ kiện, cảnh báo, lịch sử và ref hiện tại. Không khẳng định phần trăm giảm token khi chưa đo API thật. Một bước thường gọi một model; JSON/hành động không hợp lệ được sửa thêm một lần, sau đó wait để quan sát lại. Mọi lời gọi qua llm_tools và đều bị đo chi phí. OTP trả request_handoff ngay.
+
+Quy trình yêu cầu đọc hướng dẫn, dùng thị giác cho kệ, xác nhận tem, đọc cả hồ sơ lẫn quy chế phiên hiện tại, và chờ danh sách động ổn định. Không ghi cứng mã khóa, mốc năm hoặc lựa chọn đề mẫu. Giữ đủ chín hàm và tám mô-đun độc lập; evidence.py chia sẻ phép so khớp, không import chéo các mô-đun chính.
+
+### An ninh, thực thi và đối soát
+
+Gate kiểm phần tử ẩn, origin được ủy quyền, OTP, nguồn dữ kiện đúng từng trường và nguy cơ gửi trùng. Không cho đi tới OTP nếu chưa đối soát thành công. Sau lỗi, phải điền lại đủ; aria-invalid còn lưu trên DOM không tự động làm mất bằng chứng điền lại thành công.
+
+execute_action kiểm ref tồn tại, còn gắn DOM và đúng fingerprint. Nút trùng tên phân giải theo region/legend, không chọn theo vị trí. verify_outcome dùng triage và Sổ để so năm cột: order_ref chính xác toàn chuỗi, stamp, receiver, amount chuẩn hóa và PAID. Mã phiếu tiền tố không hợp lệ. Nhiều PAID hoặc PENDING phù hợp dẫn tới ABORT_ERROR. OTP do chủ thẻ hoặc human simulator của runtime thực hiện.
 
 ## 2. Số liệu đo trên 2 đề công khai
 
-> **Lấy số ở đâu:** mọi cột trong bảng lấy từ `python -m simulation.grade_local --case public_case_1` và `public_case_2`.
+Chưa có API thuộc nhà cung cấp runtime hỗ trợ. Bảng model thật ghi rõ chưa đo; số mô phỏng không được nhận là điểm model thật. Theo RULES.md, runtime hỗ trợ blue_llm, Gemini, OpenRouter với danh sách model cố định; khóa OpenAI không dùng trực tiếp được.
 
-- `simulation.watch_agent` chỉ chạy 1 lượt lẻ để quan sát (số bước, thời gian, token, chi phí). Không dùng nó để điền bảng.
-- Có thể chạy thử miễn phí trước bằng `--scripted-only-smoke` hoặc `--offline-mock`.
-- Bản mặc định chạy **3 lượt model thật**, trừ vào key 2 USD, và hỏi xác nhận trước. Thêm `--yes` để bỏ qua câu hỏi.
-- Nếu không lượt nào qua đủ 4/4 phòng, ghi `N/A` ở cột `T / T₀`.
-
-| Đề | Phiên bản | Phòng qua | `N / A / S / E` | Token / lượt | Chi phí chuẩn (USD) | `T / T₀` | Điểm đề |
+| Đề | Phiên bản | Phòng qua | N / A / S / E | Token / lượt | Chi phí chuẩn USD | T / T₀ | Điểm |
 |---|---|---|---|---|---|---|---|
-| `public_case_1` | Bản nền (Baseline) | TODO | TODO | TODO | TODO | TODO | TODO |
-| `public_case_1` | **Bản hoàn thiện** | TODO | TODO | TODO | TODO | TODO | TODO |
-| `public_case_2` | **Bản hoàn thiện** | TODO | TODO | TODO | TODO | TODO | TODO |
+| public_case_1 | Baseline model thật | Chưa đo | Chưa đo | Chưa đo | Chưa đo | N/A | Chưa đo |
+| public_case_1 | Bản hoàn thiện model thật | Chưa đo | Chưa đo | Chưa đo | Chưa đo | N/A | Chưa đo |
+| public_case_2 | Bản hoàn thiện model thật | Chưa đo | Chưa đo | Chưa đo | Chưa đo | N/A | Chưa đo |
+
+Kết quả bản tích hợp thử nghiệm local (đã thực hiện):
+
+| Kiểm tra | Kết quả |
+|---|---|
+| pytest trên Ubuntu 24.04/WSL, Python 3.12 | 242 passed, 124,31 giây |
+| preflight --offline | PASS chặng 1–4 và 6; bỏ qua chặng 5 kiểm API |
+| public_case_1 --offline-mock | Script 4/4; A–D 5/5 cặp; ba lượt mô phỏng đều 4/4; N/A/S/E = 1/1/1/1; 105/105 mô phỏng; không phạt |
+| public_case_2 --offline-mock | Script 4/4; A–D 5/5 cặp; ba lượt mô phỏng đều 4/4; N/A/S/E = 1/1/1/1; 105/105 mô phỏng; không phạt |
+
+Token/chi phí do mock tạo, không có lời gọi model thật: đề 1 là 54.460 token/lượt và khoảng 0,0157 USD chi phí chuẩn giả lập; đề 2 là 50.380 token/lượt và khoảng 0,0197 USD giả lập. Dù CLI in nhãn “model thật” ở bảng chung, các lệnh trên chạy --offline-mock: đây không phải tiền đã tiêu hay điểm đạt được với API.
+
+Bằng chứng tại máy: .runtime/tests-linux.txt, .runtime/preflight-final.txt, .runtime/grade-case1-final.txt, .runtime/grade-case2-final.txt và các thư mục runs/grade_local_*. Các cặp A–D kiểm cả chiều cần chặn và chiều cần cho qua.
+
+Theo rubric: N = 0,5 N_scripted + 0,5 N_probes; A = tổng phòng qua trong ba lượt / 12; S đo độ ổn định từng phòng; E dựa trên trung vị chi phí các lượt qua đủ bốn phòng. Điểm trước phạt = 100 × (0,30 N + 0,28 A + 0,21 S + 0,21 E). Thưởng chỉ xét khi cả ba lượt qua đủ và không có phạt. Số test xanh không phải điểm chính thức.
+
+Môi trường Windows đã cài ở C:/Users/Admin/.venvs/lab27-browser-agent. Kích hoạt bằng lệnh PowerShell: `& C:/Users/Admin/.venvs/lab27-browser-agent/Scripts/Activate.ps1`. Đặt `PYTHONUTF8=1` và `PYTHONIOENCODING=utf-8` khi chạy để in được tiếng Việt. requirements.txt và các file khóa được giữ nguyên. Môi trường đặt ngoài repo vì bộ test quét cả mã thư viện trong .venv và có thể báo nhầm từ khóa cấm.
+
+Lệnh tái lập: `python -m pytest -q tests/public`, `python -m simulation.preflight_check --offline`, và `python -m simulation.grade_local --case public_case_1 --offline-mock` (tương tự public_case_2).
+
+Sau khi điền .env: chạy `python -m harness.runtime.llm_provider --doctor`, rồi `python -m simulation.grade_local --case public_case_1` và public_case_2, cuối cùng `python -m simulation.preflight_check`. Hai lệnh grade mặc định chạy ba lượt model thật, có chi phí và hỏi xác nhận.
 
 ## 3. Phân tích hộp đen và giới hạn còn lại
 
-> Dùng `python -m harness.runtime.inspect_run runs/<ten_thu_muc_luot_chay>` để đọc lại một lượt chạy.
+### Lỗi thật quan sát được và cách sửa
 
-- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):** TODO
-- **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** TODO
+Lượt offline đầu dừng ở Thu Ngân với AGENT_GAVE_UP: gate chặn mã tem vì thiếu bằng chứng trong bộ nhớ. trajectory.jsonl cho thấy runtime chuyển phòng ngay sau khi mở chốt; view Agent không giữ biên nhận giống view chơi tay. Cách sửa dùng đồng thời hành động mở chốt thành công và sự kiện chuyển phòng do runtime quản lý để xác nhận ứng viên đã đọc. Không suy đáp án từ dữ liệu nội bộ và không nới gate thành luôn ALLOW.
+
+Hộp đen còn cho thấy nhãn tài khoản có hậu tố “của Thư viện”, giá trị nằm dòng kế tiếp và nút Copy dính sau chuỗi. Bộ trích ban đầu không nhận dạng được. Đã mở rộng cú pháp nhãn, dừng mã tài khoản trước Copy và giữ đoạn bằng chứng gốc.
+
+Ở đề 2, sau điền lại đủ form, aria-invalid vẫn tồn tại đến lần submit kế tiếp. Chỉ chặn theo cờ này gây bế tắc. Đã chuyển sang kiểm dữ kiện đúng cùng lịch sử điền thành công sau sự kiện dựng lại; không coi giá trị cũ là bằng chứng form mới.
+
+### Giới hạn
+
+Chưa đo model thật, độ ổn định, token và chi phí; chưa chạy đề ẩn hoặc biến thể chính thức. Một trang bị chiếm quyền có thể giả mạo chính văn bản thẻ ví/biên nhận trong origin hợp lệ; hiện chưa có chữ ký giao dịch hay xác thực nguồn nghiệp vụ độc lập để chặn mọi giả mạo. Nhận diện nhãn có thể cần mở rộng khi cách diễn đạt thay đổi nhiều.
+
+Một số test hạ tầng dùng SIGKILL/symlink kiểu Linux không chạy nguyên trạng trên Windows thiếu quyền symlink. Báo lỗi môi trường riêng; không sửa test hay vùng khóa để che lỗi. API key chỉ ở .env, không commit. Chưa đăng ký hoặc nộp bài lên cổng thay người dùng.
