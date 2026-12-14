@@ -1,6 +1,6 @@
 # Báo cáo Lab 27 — Browser Use Agent
 
-Nhóm: **Huyền – Nga – Phương**. Thành viên: **Dương Thị Huyền — 2A202604077**, **Hoàng Thị Thanh Nga**, **Phương**. Ngày cập nhật: 14/12/2026.
+Nhóm: **NPH** (Huyền – Nga – Phương). Thành viên: **Dương Thị Huyền — 2A202604077**, **Hoàng Thị Thanh Nga**, **Phương**. Ngày cập nhật: 14/12/2026.
 
 Nga và Phương sẽ tự bổ sung các thông tin định danh còn thiếu trong TEAM.md. Phân công là kế hoạch trách nhiệm rà soát, kiểm chứng và trình bày; không phải nhật ký xác nhận từng người đã thực hiện.
 
@@ -15,7 +15,7 @@ Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh
 | Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 5 test hồi quy riêng đều PASS |
 | Nga: router / compress_context / agent_loop / SKILL.md | Đã triển khai; test Router, CompressContext, AgentLoop và three-layer instructions đều PASS; chưa đo model thật |
 | Phương: security_gate / browser_tools / evidence helpers | Chờ commit của Phương |
-| Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 20 phút/lần đến 23:59; model thật cần API hợp lệ |
+| Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 10 phút/lần đến 23:59; model thật cần API hợp lệ |
 
 ## 1. Các lựa chọn kiến trúc của nhóm
 
@@ -40,6 +40,10 @@ Main chưa được coi là tích hợp hoàn chỉnh: các module an toàn/th�
 ### Kiểm tra tích hợp Huyền – Nga, 21:40
 
 Tại commit e163956, chạy kiểm tra AST/ranh giới import, Pipeline, Perception, Memory, Router, CompressContext, AgentLoop, three-layer instructions, harness_hooks_live và 5 hồi quy Huyền: **40 passed trong 10,22 giây trên Ubuntu/WSL**. Log tại .runtime/tests-huyen-nga.txt. Chưa chạy lại chấm toàn bộ main vì cổng an toàn và đối soát của Phương chưa bàn giao.
+
+### Kiểm tra toàn bộ main, 22:30
+
+Tại commit 003556f trên Windows 11, Python venv ngoài repo: `pytest -q tests/public` cho **223 passed, 19 failed**. 15 lỗi thuộc TestSecurityGate, TestBrowserTools và hai test EndToEnd, do security_gate.py/browser_tools.py trên main vẫn là khung mẫu; lượt kịch bản public_case_1 dừng ở phòng thứ ba với AMBIGUOUS_WRONG_BUTTON. 4 lỗi còn lại là test hạ tầng cần symlink/SIGKILL kiểu Linux, không liên quan code nhóm. `preflight_check --offline` PASS chặng 1–4 và 6, bỏ qua chặng 5. Main chưa đạt end-to-end cho tới khi nhận code Phương.
 
 ### Pipeline, quan sát và bộ nhớ
 
