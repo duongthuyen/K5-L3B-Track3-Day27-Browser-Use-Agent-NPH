@@ -2,7 +2,6 @@
 
 Nhóm: **NPH** (Huyền – Nga – Phương). Thành viên: **Dương Thị Huyền — 2A202604077**, **Hoàng Thị Thanh Nga**, **Phương**. Ngày cập nhật: 15/12/2026.
 
-Nga và Phương sẽ tự bổ sung các thông tin định danh còn thiếu trong TEAM.md. Phân công là kế hoạch trách nhiệm rà soát, kiểm chứng và trình bày; không phải nhật ký xác nhận từng người đã thực hiện.
 
 ## 1. Các lựa chọn kiến trúc của nhóm
 
