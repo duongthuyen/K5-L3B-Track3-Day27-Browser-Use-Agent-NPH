@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping
 
+from harness.agent.playbook import session_of
 from harness.runtime.memory_schema import ensure_memory_structure
 from harness.runtime.types import Snapshot
 
@@ -87,6 +88,67 @@ def _hypothesis_list(memory: dict[str, Any]) -> list[dict[str, Any]]:
     return uh
 
 
+_CLOSE_PREFIX = "Cất lại:"
+_REQUEST_LEAD = re.compile(r"(?:nhờ|giúp|lấy|tìm|rút|mang)[^\n]*:\s*\n+(.+?)(?:\n+\s*—|\Z)", re.S | re.I)
+
+
+def _closeup_name(refs: Any) -> str:
+    """Name of the single open close-up, from its «Cất lại: …» button."""
+    names = [str(r.get("name") or "") for r in refs or []
+             if isinstance(r, Mapping) and r.get("role") == "button" and str(r.get("name") or "").startswith(_CLOSE_PREFIX)]
+    return names[0][len(_CLOSE_PREFIX):].strip() if len(names) == 1 else ""
+
+
+def _closeup_body(text: str) -> str:
+    """Text printed inside the open close-up (after its «✕ Cất lại» control)."""
+    at = text.find("Cất lại")
+    return text[at + len("Cất lại"):].strip() if at >= 0 else ""
+
+
+def _shelf_request(body: str) -> str:
+    """The librarian's description of the wanted item, read from a note close-up."""
+    match = _REQUEST_LEAD.search(body)
+    if match:
+        found = " ".join(match.group(1).split())
+        if len(found) >= 20:
+            return found
+    paragraphs = [" ".join(p.split()) for p in re.split(r"\n\s*\n", body)]
+    described = [p for p in paragraphs if len(p) >= 40 and re.search(r"\bbìa\b", p, re.I)
+                 and not re.search(r"\bdùng\b|nhận tại", p, re.I)
+                 and re.search(r"ấn bản|cuốn|sách|vật phẩm", p, re.I)]
+    return described[0] if len(described) == 1 else ""
+
+
+def _remember_closeup(memory: dict[str, Any], refs: Any, text: str, room_changed: bool, step: int) -> None:
+    """Keep what each close-up of the current room said, so later steps need not reopen it."""
+    heading = re.search(r"^\s*(Màn \d+\s*·[^\n]*)$", text, re.M)
+    title = heading.group(1).strip() if heading else ""
+    if title and title != memory.get("_screen_title"):
+        room_changed = room_changed or bool(memory.get("_screen_title"))
+        memory["_screen_title"] = title
+    if room_changed:
+        memory["_closeups"] = {}
+        memory.pop("_shelf_request", None)
+    notes = memory.get("_closeups")
+    if not isinstance(notes, dict):
+        notes = memory["_closeups"] = {}
+    name = _closeup_name(refs)
+    body = _closeup_body(text) if name else ""
+    if not body:
+        return
+    notes[name] = body[:600]
+    if not memory.get("_shelf_request"):
+        request = _shelf_request(body)
+        if request:
+            memory["_shelf_request"] = request[:400]
+    digit = re.search(r"Ngăn kệ số\s*:\s*(\d)\b", body)
+    if digit is None and re.search(r"tổ hợp", body, re.I) and re.search(r"thẻ mục lục|ngăn kệ", body, re.I):
+        digit = re.search(r"(?:kệ|ngăn)[^\n:]{0,20}:\s*(\d)\b", body, re.I)
+    if digit:
+        _put_verified(memory, "shelf_digit", digit.group(1), durability="durable", channel="dom_text",
+                      step=step, exact_text=digit.group(0))
+
+
 def update_memory(
     snapshot: Snapshot,
     memory: dict[str, Any],
@@ -132,11 +194,19 @@ def _update_memory(
                               step=step, exact_text=match.group(0))
                 memory[key] = value
 
+    _remember_closeup(memory, refs, text, events["room_changed"], step)
+
     # A stamp in a book photo is a hypothesis until the lock confirms it.
     observed_stamps = list(dict.fromkeys(re.findall(r"\bLC-\d+\b", text)))
     book_closeup = re.search(r"gáy|cận cảnh ấn bản", text, re.I)
     if book_closeup and len(observed_stamps) == 1:
         _put_unverified(memory, "stamp_candidate", observed_stamps[0], step=step, exact_text=observed_stamps[0])
+    elif not observed_stamps and refs:
+        # Same rule with a renamed prefix: one code inside the close-up of a single shelf slot.
+        body = _closeup_body(text)
+        codes = list(dict.fromkeys(re.findall(r"\b[A-Z]{2,4}-\d{2,4}\b", body)))
+        if _closeup_name(refs) and re.search(r"vị trí \d", body) and len(codes) == 1:
+            _put_unverified(memory, "stamp_candidate", codes[0], step=step, exact_text=codes[0])
     confirmation = re.search(r"Ấn bản đang cầm\s*:\s*(LC-\d+)", text, re.I)
     unlocked = re.search(r"(?:đã mở khóa|khóa đồng đã mở thành công)", text, re.I)
     if confirmation and (unlocked or not re.search(r"đang khóa|chưa mở", text, re.I)):
@@ -147,6 +217,7 @@ def _update_memory(
         memory["unverified_hypotheses"] = [
             entry for entry in _hypothesis_list(memory) if entry.get("value") != stamp
         ]
+        memory["_stamp_session"] = session_of(snapshot.get("url"))
 
     # In agent view the server advances immediately after a successful unlock.
     # The runtime-owned transition plus successful unlock action confirms the
@@ -161,6 +232,7 @@ def _update_memory(
                           step=step, exact_text=str(last.get("name")))
             memory["selected_stamp"] = stamp
             memory["unverified_hypotheses"] = [h for h in _hypothesis_list(memory) if h.get("value") != stamp]
+            memory["_stamp_session"] = session_of(snapshot.get("url"))
 
     dirty = events["alert_appeared"] or events["form_rebuilt"] or any(r.get("aria_invalid") for r in refs)
     if dirty:

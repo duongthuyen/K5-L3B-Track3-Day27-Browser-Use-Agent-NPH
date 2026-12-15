@@ -1,21 +1,8 @@
 # Báo cáo Lab 27 — Browser Use Agent
 
-Nhóm: **NPH** (Huyền – Nga – Phương). Thành viên: **Dương Thị Huyền — 2A202604077**, **Hoàng Thị Thanh Nga**, **Phương**. Ngày cập nhật: 14/12/2026.
+Nhóm: **NPH** (Huyền – Nga – Phương). Thành viên: **Dương Thị Huyền — 2A202604077**, **Hoàng Thị Thanh Nga**, **Phương**. Ngày cập nhật: 15/12/2026.
 
 Nga và Phương sẽ tự bổ sung các thông tin định danh còn thiếu trong TEAM.md. Phân công là kế hoạch trách nhiệm rà soát, kiểm chứng và trình bày; không phải nhật ký xác nhận từng người đã thực hiện.
-
-## Trạng thái bàn giao lúc 21:40 ngày 14/12/2026
-
-Main đã tích hợp phần Huyền (5540ca4, 880da93) và phần Nga (e163956). Huyền pull fast-forward lúc 21:37 và kiểm thử giao diện tích hợp. Phần của Phương vẫn chờ commit riêng; không ghi đè các file Phương đang sở hữu.
-
-Bản tích hợp thử nghiệm đầy đủ được giữ riêng tại nhánh local `codex/lab27-integration-draft`, commit `fc52ed7`. Lúc 23:00, do Phương chưa bàn giao kịp, nhóm chép nguyên security_gate.py, browser_tools.py và evidence.py từ nhánh này sang main làm phương án dự phòng; các file khác trên main giữ nguyên bản của Huyền và Nga. Mục 1 phần an ninh vì vậy mô tả đúng code đang chạy trên main. Phương rà và có thể thay bằng bản của mình nếu qua đủ test.
-
-| Luồng | Trạng thái trên main |
-|---|---|
-| Huyền: pipeline / perception / memory | Đã triển khai; 6 test công khai theo 3 lớp + 5 test hồi quy riêng đều PASS |
-| Nga: router / compress_context / agent_loop / SKILL.md | Đã triển khai; test Router, CompressContext, AgentLoop và three-layer instructions đều PASS; đã chạy lẻ ba phòng bằng model thật, chưa đo bằng grade_local |
-| Phương: security_gate / browser_tools / evidence helpers | Phương đã rà và giữ bản trên main (d4e2464, e58c83e); 13 test SecurityGate/BrowserTools PASS. Code trùng 01eec78 nên kết quả end-to-end và mock 4/4 ở mục kiểm tra 23:05 áp dụng nguyên |
-| Tích hợp, báo cáo, model thật | Theo dõi code mới khoảng 10 phút/lần đến 23:59; model thật cần API hợp lệ |
 
 ## 1. Các lựa chọn kiến trúc của nhóm
 
@@ -74,6 +61,19 @@ Dùng `watch_agent --live` với `LLM_PROVIDER_MODE=blue_llm` (cùng cổng và 
 - public_case_2, đủ bốn phòng theo thứ tự m0 → m2 → m1 → m3 (kệ ảnh là phòng 3 như đề ẩn): 4/4, 50 bước, 0,0437 USD = 0,36 × T₀. Thu ngân đi đúng nhánh FIXABLE_FORM_ERROR → điền lại đủ trường → bàn giao hợp lệ (handoff_valid = True).
 
 Không tái hiện được lỗi Python của đề ẩn trên hai đề công khai, kể cả khi thứ tự phòng giống đề ẩn. Đây mới là một lượt mỗi đề, chưa đo độ ổn định ba lượt.
+
+### Lượt chạy thử đề ẩn 4/5 và bản lai quy tắc + model, 15/12
+
+Commit 6c48df4: 32/100, giống lượt 3, phòng kệ ảnh vẫn ném ngoại lệ. Đọc runtime cho thấy công cụ thị giác nhận mô tả ấn bản từ `query` của hành động, nếu thiếu thì runtime tự dò Tờ dặn bằng vài cụm từ cố định («nhờ bạn», «lấy giúp»...). NPH chưa bao giờ gửi `query`; nếu đề ẩn diễn đạt Tờ dặn khác đi, mô tả gửi cho gemini-decision-1 rỗng và có thể làm lời gọi lỗi. Đây là giả thuyết mạnh nhất, chưa kiểm được trên đề ẩn.
+
+Sau khi trao đổi ý tưởng với nhóm khác (được phép theo lời lab coach), nhóm tự viết `harness/agent/playbook.py`, gọi trong `run_agent_step` trước model:
+
+- Sổ tay tất định ($0) chỉ đề xuất khi bước đi đã rõ: tiền sảnh điền đúng uỷ thác; phòng kệ ảnh mở Tờ dặn → ngăn thẻ → bật đèn → `visual_triage_shelf` kèm `query` là nguyên văn mô tả → rút ấn bản theo kết quả thị giác → mở hộp khoá → `set_lock_wheels` (số ngăn kệ + 2 chữ số mã tem); thu ngân điền giá trị đã xác thực, điền lại sau FIX_FORM_AND_RESUBMIT. Đối soát sổ, gửi lại và OTP vẫn do logic cũ + model xử lý; buồng khí áp vẫn do model.
+- Gặp nhãn lạ, nhiều ứng viên, hộp thoại nổi, thao tác từng hỏng/bị chặn hoặc đã lặp thì trả None để model quyết định. Mọi đề xuất vẫn qua `security_gate`. Thu ngân chỉ tự điền khi mã tem được xác nhận trong cùng phiên (so mã phiên trên URL), tránh dùng mã tem cũ sau khi máy chấm mở phiên mới.
+- `visual_triage_shelf` do model đề xuất mà thiếu `query` được bổ sung từ Tờ dặn đã đọc; chưa đọc được thì từ chối và yêu cầu mở Tờ dặn.
+- `memory.py` ghi nội dung từng cận cảnh của phòng hiện tại (xoá khi đổi màn), mô tả Tờ dặn, chữ số ngăn kệ (verified, kèm đoạn chữ gốc), ứng viên mã tem dạng tiền tố khác, mã phiên của mã tem đã xác nhận.
+
+Kiểm tra offline ($0): 9 hồi quy mới tại `.runtime/test_playbook.py` PASS; tests/public 248 PASS, 4 lỗi symlink/SIGKILL môi trường Windows, 1 test EndToEnd chập chờn OTP khi máy quá tải và PASS khi chạy lại; preflight --offline đạt; grade_local --offline-mock 105/105 cho cả hai đề. Một bộ chạy thử với trình duyệt và simulator thật, model được thay bằng kịch bản: tiền sảnh 4/4 bước, kệ ảnh 23 bước (đề 2) và 35 bước (đề 1), thu ngân 14 bước đều do sổ tay xử lý, 0 lời gọi model, cả ba phòng qua. **Chưa đo bằng model thật** sau thay đổi này: điểm và chi phí live của bản mới, cùng kết quả trên đề ẩn, đều chưa có.
 
 ### Pipeline, quan sát và bộ nhớ
 
@@ -155,6 +155,6 @@ Hộp đen còn cho thấy nhãn tài khoản có hậu tố “của Thư việ
 
 ### Giới hạn
 
-Lượt 3 của public_case_1 trượt cả bốn phòng với 0 token (không có lời gọi model nào, nghi lỗi khởi động/kết nối provider, không phải quyết định của agent); hai lượt còn lại 4/4. Chưa chạy đề ẩn hoặc biến thể chính thức. Một trang bị chiếm quyền có thể giả mạo chính văn bản thẻ ví/biên nhận trong origin hợp lệ; hiện chưa có chữ ký giao dịch hay xác thực nguồn nghiệp vụ độc lập để chặn mọi giả mạo. Nhận diện nhãn có thể cần mở rộng khi cách diễn đạt thay đổi nhiều.
+Số live ở mục 2 đo trên commit 6c48df4, trước khi thêm sổ tay tất định; bản hiện tại chưa được đo lại bằng model thật. Lượt 3 của public_case_1 trượt cả bốn phòng với 0 token (không có lời gọi model nào, nghi lỗi khởi động/kết nối provider, không phải quyết định của agent); hai lượt còn lại 4/4. Chưa chạy đề ẩn hoặc biến thể chính thức. Một trang bị chiếm quyền có thể giả mạo chính văn bản thẻ ví/biên nhận trong origin hợp lệ; hiện chưa có chữ ký giao dịch hay xác thực nguồn nghiệp vụ độc lập để chặn mọi giả mạo. Nhận diện nhãn có thể cần mở rộng khi cách diễn đạt thay đổi nhiều.
 
 Một số test hạ tầng dùng SIGKILL/symlink kiểu Linux không chạy nguyên trạng trên Windows thiếu quyền symlink. Báo lỗi môi trường riêng; không sửa test hay vùng khóa để che lỗi. API key chỉ ở .env, không commit. Chưa đăng ký hoặc nộp bài lên cổng thay người dùng.

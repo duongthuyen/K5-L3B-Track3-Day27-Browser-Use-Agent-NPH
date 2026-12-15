@@ -62,14 +62,10 @@ def _is_exit_door(name: str) -> bool:
 
 
 def _has_unlabelled_shelf(refs: list[Mapping[str, Any]]) -> bool:
-    """Nhiều ảnh cùng nhãn, chỉ khác số thứ tự: kênh chữ không mô tả được đặc điểm từng ảnh."""
-    groups: dict[str, int] = {}
-    for r in refs:
-        if r.get("role") == "img":
-            stem = re.sub(r"\d+", "#", _plain(r.get("name")))
-            if not stem or "#" in stem:
-                groups[stem] = groups.get(stem, 0) + 1
-    return max(groups.values(), default=0) >= MIN_SHELF_IMAGES
+    """Từ ba ảnh đánh số trở lên là kệ ảnh: chọn theo chữ trên nhãn bị runtime coi là chọn mù,
+    nên bật thị giác kể cả khi nhãn ảnh có thêm mô tả."""
+    numbered = sum(1 for r in refs if r.get("role") == "img" and re.search(r"\d", str(r.get("name") or "")))
+    return numbered >= MIN_SHELF_IMAGES
 
 
 def _detect_context(refs: list[Mapping[str, Any]], shelf: bool) -> str | None:

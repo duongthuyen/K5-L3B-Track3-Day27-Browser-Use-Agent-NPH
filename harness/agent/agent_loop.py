@@ -1,5 +1,6 @@
 """Mô-đun [6] — Vòng suy luận một bước (`harness/agent/agent_loop.py`).
 
+Trước hết hỏi sổ tay tất định (`playbook.suggest`, $0); sổ tay không chắc thì mới gọi model.
 Mỗi bước gọi model một lần. Nếu hành động sai định dạng hoặc trỏ tới phần tử không có trên trang thì gọi
 thêm đúng một lần để sửa; vẫn sai thì chờ và quan sát lại. Gặp ô OTP thì bàn giao ngay, không gọi model.
 Hành động trả về vẫn phải qua `security_gate` rồi mới được thực thi.
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
+from harness.agent.playbook import suggest
 from harness.runtime.types import Snapshot, StepContext
 
 MAX_CHAT_CALLS = 2  # thấp hơn trần cứng 3 lần/bước của runtime
@@ -106,6 +108,19 @@ def _check_action(
     return action, ""
 
 
+def _with_query(action: dict[str, Any], ctx: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    """Công cụ thị giác cần mô tả mục tiêu; lấy từ Tờ dặn đã đọc nếu model bỏ trống."""
+    query = " ".join(str(action.get("query") or "").split())
+    memory = ctx.get("memory") if isinstance(ctx.get("memory"), Mapping) else {}
+    remembered = str(memory.get("_shelf_request") or "")
+    if len(query) < 20 and remembered:
+        query = remembered
+    if not query:
+        return None, "chưa đọc được mô tả ấn bản cần lấy; hãy mở tờ ghi chú/Tờ dặn trong phòng trước"
+    action["query"] = query[:400]
+    return action, ""
+
+
 def run_agent_step(
     snapshot: Snapshot,
     route: Mapping[str, Any],
@@ -121,6 +136,14 @@ def run_agent_step(
             "ref": str(otp.get("ref") or ""),
             "reason": "ô mã xác thực một lần thuộc về chủ thẻ",
         }
+
+    planned = suggest(snapshot, route, ctx)
+    if planned is not None:
+        action, _error = _check_action(planned, refs, route)
+        if action is not None and action["type"] == "visual_triage_shelf":
+            action, _error = _with_query(action, ctx)
+        if action is not None:
+            return action
 
     system_prompt = llm_tools["compose_system_prompt"](route.get("context_id"))
     base_text = str(ctx.get("compressed_prompt") or "")
@@ -139,6 +162,8 @@ def run_agent_step(
         action, error = _check_action(parsed, refs, route)
         if action is not None and action["type"] == "visual_triage_shelf" and '"vision_shelf_result"' in base_text:
             action, error = None, "đã có vision_shelf_result, hãy bấm nút chọn vật phẩm ở đúng vị trí đó"
+        if action is not None and action["type"] == "visual_triage_shelf":
+            action, error = _with_query(action, ctx)
         if action is not None and action["type"] == "request_handoff":
             # Only an on-screen one-time-code box means the server is waiting for the owner.
             action, error = None, ("chưa có ô mã xác thực một lần trên trang nên chưa được bàn giao; "
